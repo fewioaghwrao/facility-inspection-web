@@ -1,0 +1,963 @@
+# Facility Inspection Web 詳細設計書
+
+| 項目 | 内容 |
+|---|---|
+| 文書ID | FIW-DETAIL |
+| 文書版 | 0.1（実装前設計案） |
+| 作成日 | 2026-11-21 |
+| 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
+| 開発対象 | Facility Inspection Web新規リポジトリ |
+| プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
+| 原典 | Desktop版の要件定義・基本設計・詳細設計 v1.0（2026-08-21） |
+
+> **重要**：これはWeb版の**実装指針**であり、実装済みAPIやテスト結果を記述した文書ではない。型・制約は現行Desktop定義を尊重しつつ、Web用に明示的な変更を含む。実コードとの照合が必要な項目は「未確定」として残す。
+
+## 1. 文書体系・前提
+
+- 業務要件・受入条件は要件定義書、システム・画面・方式は基本設計書、本書は物理DB、処理契約、API、クラス責務、検証、試験観点を担当する。
+- アプリは**新規独立リポジトリ**で作り、Desktop版から実行時依存しない。
+- PostgreSQL 16の既存DBサーバーに専用DB `facility_inspection_db` とアプリ専用DBロールを用意する。将来18系へ独立移行可能な構成とする。
+- 認証は`IdentityUser<Guid>`と`IdentityRole<Guid>`、業務上の`Operator`とは1対1。
+- クライアントから送る権限情報・異常フラグ・監査時刻・写真パスは信頼しない。
+
+## 2. プロジェクト/クラス配置
+
+```text
+backend/
+  FacilityInspection.slnx
+  Directory.Packages.props
+  src/
+    FacilityInspection.Domain/
+      Common/{EntityBase,DomainException}.cs
+      Sites/FactorySite.cs
+      Locations/Location.cs
+      Equipments/{Equipment,EquipmentType,EquipmentStatus}.cs
+      Operators/Operator.cs
+      InspectionTemplates/{InspectionTemplate,InspectionTemplateItem}.cs
+      Inspections/{InspectionSchedule,Inspection,InspectionResult,InspectionPhoto}.cs
+      AuditLogs/AuditLog.cs
+    FacilityInspection.Application/
+      Abstractions/{IClock,ICurrentUser,IDbUnitOfWork,IPhotoStore}.cs
+      Schedules/{CreateSchedule,UpdateSchedule,CancelSchedule,GetSchedules}.cs
+      Inspections/{StartInspection,SaveDraft,CompleteInspection,ApproveInspection,ReturnInspection}.cs
+      Inspections/Queries/{GetInspectionDetail,GetAssigned,GetNotStarted,GetAbnormal}.cs
+      Templates/{CreateTemplate,PublishTemplateVersion,SetTemplateActive}.cs
+      Equipment/{CreateEquipment,UpdateEquipment,GetEquipment}.cs
+      Operators/{CreateOperator,UpdateOperator,SetOperatorActive}.cs
+      Photos/{UploadPhoto,DeletePhoto,GetPhoto}.cs
+      AuditLogs/GetAuditLogs.cs
+    FacilityInspection.Infrastructure/
+      Persistence/{InspectionDbContext,Configurations,Migrations,Repositories}.cs
+      Identity/{ApplicationUser,IdentityService,IdentitySeed}.cs
+      Storage/{LocalPhotoStore,PhotoReconcileWorker}.cs
+      Observability/{SystemClock,AuditWriter}.cs
+    FacilityInspection.Api/
+      Controllers/{Auth,Equipment,Templates,Schedules,Inspections,Photos,Operators,AuditLogs}.cs
+      Authorization/{PolicyRegistration,InspectionAuthorization}.cs
+      Middleware/{ExceptionHandling,CorrelationId}.cs
+      Contracts/{Requests,Responses}.cs
+      Program.cs
+  tests/
+    FacilityInspection.UnitTests/
+    FacilityInspection.IntegrationTests/
+frontend/
+  app/(auth)/login/page.tsx
+  app/(member)/member/
+  app/(admin)/admin/
+  components/
+  features/{auth,equipment,inspections,schedules,templates,operators,audit}/
+  lib/api/
+  tests/
+```
+
+**参照方向**：Domainは外部層に依存しない。ApplicationはDomainと抽象に依存。Infrastructureは抽象を実装し、Api起動時にDI登録する。FrontはHTTP契約のみを知る。業務判断をReactへ分散しない。
+
+## 3. 共通ドメイン・型
+
+### 3.1 EntityBase
+
+```csharp
+public abstract class EntityBase
+{
+    public Guid Id { get; protected set; }
+    public DateTimeOffset CreatedAtUtc { get; protected set; }
+    public DateTimeOffset? UpdatedAtUtc { get; protected set; }
+}
+```
+
+`Id`は`Guid.Empty`を禁止。DBは`uuid`。時刻は`IClock`経由でUTCで取得し、Npgsqlの`timestamptz`にUTC値を渡す。画面の「今日」は`Asia/Tokyo`へ変換して判定。点検予定日は`DateOnly`とPostgreSQL`date`。フィールド名はC#ではPascalCase、PostgreSQLは`snake_case`を推奨しEF設定で一貫化する。
+
+### 3.2 列挙型
+
+Desktop版の識別値を継承し、API上の名称を一定にする。
+
+| Enum | 値 | 説明 |
+|---|---|---|
+| `OperatorRole` | Inspector=1, MaintenanceManager=2 | API表示の論理値。Identityロール文字列へのマッピングに利用 |
+| `EquipmentType` | AirCompressor=1, CoolingWaterPump=2, Ventilation=3, DustCollector=4, Other=99 | 設備種別 |
+| `EquipmentStatus` | InService=1, UnderMaintenance=2, Suspended=3, Retired=4 | 設備状態 |
+| `InspectionInputType` | NormalAbnormal=1, DoneNotDone=2, Numeric=3, Text=4 | 入力型 |
+| `InspectionStatus` | NotStarted=1, InProgress=2, Completed=3, Returned=4, Approved=5 | 点検状態 |
+| `AuditActionType` | Create=1, Update=2, Delete=3, Cancel=4, InspectionStart=10, InspectionComplete=11, Approve=20, ReturnForCorrection=21, Login=30, Logout=31, Backup=40, Restore=41 | 主要操作。WebではDraftSave/Photo操作等を追加定義する |
+| `AuditEntityType` | Inspection=1, InspectionSchedule=2, Equipment=3, InspectionTemplate=4, Operator=5, Database=90, System=99 | 監査対象 |
+
+業務列挙型のDB格納は`smallint`を基本とし、既存SQLiteで文字列格納だった列の移行時に**明示的に変換**する。APIには文字列名を返し、数値依存をフロントへ露出しない。未定義値は受信拒否する。
+
+### 3.3 ドメインの不変条件
+
+- `Equipment`: `Retired`から通常状態へ直接戻せない（新規状態変更の方針はDesktopと一致させる）。
+- `InspectionSchedule`: 有効な設備・テンプレート・Inspector・予定日でのみ登録可能、開始後編集・取消不可。
+- `Inspection`: 状態遷移は定義された遷移のみ。更新は`Revision`を使う。
+- `InspectionResult`: 型別に値の排他性を保証。異常判定はDomainで計算。
+- `InspectionPhoto`: 対応点検に紐づき、保存先ルートを超えない。写真所属先の整合はApplicationで検証。
+- `AuditLog`: 作成後変更を許可しない。削除権限は通常アプリへ与えない。
+
+## 4. PostgreSQLスキーマ設計
+
+### 4.1 データベース・スキーマと命名
+
+- データベース：`facility_inspection_db`。
+- スキーマ：`public`を初期採用（専用DBなので他アプリとの混在なし）。
+- ロール：`facility_app`（通常操作）、`facility_migrator`（DDL専用）。実際の資格情報はSecrets/環境変数で渡す。
+- Identityテーブル：ASP.NET Core Identityが生成する`AspNetUsers`、`AspNetRoles`、`AspNetUserRoles`、`AspNetUserClaims`、`AspNetUserLogins`、`AspNetUserTokens`、`AspNetRoleClaims`等。
+- 業務テーブル：旧版の11種類を継承。`AuthUserId`、`Revision`、写真状態、テンプレートコード等を追加・変更。
+- UUIDはアプリ側生成が基本。RDBMSで発行する場合は`gen_random_uuid()`利用方針を統一。
+
+### 4.2 主要共通列
+
+原則、主要11業務テーブルには下記を用意する。監査・一部の技術テーブルは必要に応じて例外とする。
+
+| 論理列 | PostgreSQL | 必須 | 意味 |
+|---|---|---|---|
+| `Id` | `uuid` | ○ | PK |
+| `CreatedAtUtc` | `timestamptz` | ○ | 作成日時 |
+| `UpdatedAtUtc` | `timestamptz` | - | 更新日時 |
+
+### 4.3 FactorySites（工場）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| Code | varchar(20) | NOT NULL / UNIQUE、Trim＋UpperInvariant |
+| Name | varchar(100) | NOT NULL |
+| Description | varchar(500) | NULL |
+| IsActive | boolean | NOT NULL、default true |
+
+FK：`Locations.FactorySiteId`から参照。関連Locationがあれば物理削除禁止。
+
+### 4.4 Locations（設置場所）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| FactorySiteId | uuid | NOT NULL / FK→FactorySites, Restrict |
+| Code | varchar(30) | NOT NULL、Trim＋UpperInvariant |
+| Name | varchar(100) | NOT NULL |
+| Floor | varchar(20) | NULL |
+| Description | varchar(500) | NULL |
+| IsActive | boolean | NOT NULL、default true |
+
+UNIQUE `(FactorySiteId, Code)`、検索用`FactorySiteId`インデックス。
+
+### 4.5 Equipments（設備）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| LocationId | uuid | NOT NULL / FK→Locations, Restrict |
+| EquipmentCode | varchar(30) | NOT NULL / UNIQUE、Trim＋UpperInvariant |
+| Name | varchar(100) | NOT NULL |
+| EquipmentType | smallint | NOT NULL（EquipmentType） |
+| Manufacturer | varchar(100) | NULL |
+| ModelNumber | varchar(100) | NULL |
+| SerialNumber | varchar(100) | NULL |
+| InstalledOn | date | NULL |
+| Status | smallint | NOT NULL、default InService |
+| Notes | varchar(1000) | NULL |
+
+Index：`LocationId`、`EquipmentType`、`Status`。設備作成時に場所が有効であることをApplicationでも確認する。
+
+### 4.6 Operators（業務担当者）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK。旧版Operator IDを移行時に保持可能 |
+| AuthUserId | uuid | NOT NULL、UNIQUE、FK→AspNetUsers(Id) |
+| DisplayName | varchar(100) | NOT NULL |
+| IsActive | boolean | NOT NULL |
+| LastLoginAtUtc | timestamptz | NULL |
+
+**Desktopとの差**：`LoginId`、`NormalizedLoginId`、`PasswordHash`、`Role`はOperatorsへ重複保存しない。LoginId/NormalizedUserName/PasswordHashはIdentityユーザー、ロールはAspNetUserRolesを参照する。表示用RoleはDTOで集約する。
+
+### 4.7 InspectionTemplates（点検票）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| TemplateCode | varchar(50) | NOT NULL、正規化、一意バージョンの系列識別 |
+| Name | varchar(100) | NOT NULL |
+| EquipmentType | smallint | NOT NULL |
+| Version | integer | NOT NULL、1以上 |
+| IsActive | boolean | NOT NULL、1系列で有効版1件 |
+| PublishedAtUtc | timestamptz | NULL、利用開始の固定化判定 |
+
+UNIQUE `(TemplateCode, Version)`。`(TemplateCode) WHERE IsActive=true`の部分UNIQUEは本設計では採用する。同種設備に複数種類の点検票を持てるよう、旧版の`(EquipmentType,Version)`UNIQUEから**仕様変更**する。
+
+原典の`CreatedAt`/`UpdatedAt`と`CreatedAtUtc`/`UpdatedAtUtc`の二重日時はWeb版で整理し、共通UTC日時＋公開日時に統一する。使用開始済み版は項目と判定基準を変更しない。更新時は新しいVersionを発行し、旧版を非アクティブにする。
+
+### 4.8 InspectionTemplateItems（点検項目）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| InspectionTemplateId | uuid | NOT NULL / FK→Templates, Restrict |
+| ItemName | varchar(150) | NOT NULL |
+| InputType | smallint | NOT NULL |
+| Unit | varchar(20) | NULL |
+| MinimumValue | numeric(18,4) | NULL |
+| MaximumValue | numeric(18,4) | NULL |
+| DisplayOrder | integer | NOT NULL、0以上 |
+| IsRequired | boolean | NOT NULL |
+| IsActive | boolean | NOT NULL |
+| Description | varchar(500) | NULL |
+
+UNIQUE `(InspectionTemplateId, DisplayOrder)`。`Numeric`のみ閾値とUnitを利用。下限＞上限はアプリとDB CHECKで禁止。非Numericに閾値を保存しない。利用開始後の項目の変更・物理削除は禁止する。
+
+### 4.9 InspectionSchedules（点検予定）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| ScheduledDate | date | NOT NULL |
+| EquipmentId | uuid | NOT NULL / FK→Equipments, Restrict |
+| InspectionTemplateId | uuid | NOT NULL / FK→Templates, Restrict |
+| AssignedOperatorId | uuid | NOT NULL / FK→Operators, Restrict |
+| Notes | varchar(500) | NULL |
+| IsCancelled | boolean | NOT NULL、default false |
+
+部分UNIQUE `(EquipmentId,ScheduledDate) WHERE IsCancelled=false`。Index：`ScheduledDate`、`AssignedOperatorId,ScheduledDate`。取消後に同設備同日の新しい予定を作れる。取消と同時にAuditを作る。
+
+### 4.10 Inspections（点検実績）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| InspectionScheduleId | uuid | NOT NULL / UNIQUE / FK→Schedules, Restrict |
+| Status | smallint | NOT NULL、default NotStarted |
+| PerformedByOperatorId | uuid | NULL / FK→Operators, Restrict |
+| StartedAtUtc | timestamptz | NULL |
+| CompletedAtUtc | timestamptz | NULL |
+| ReviewedAtUtc | timestamptz | NULL |
+| ReturnReason | varchar(500) | NULL |
+| Revision | bigint | NOT NULL、default 1、ConcurrencyToken |
+
+Start/Resume、SaveDraft、Complete、Approve、Return、写真追加・削除でRevisionを増分。すべて`ExpectedRevision`一致が前提。点検開始前はPerformedByOperatorId=nullを許可する。監査ログとは1対多を検索で関連付ける。
+
+### 4.11 InspectionResults（点検結果）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| InspectionId | uuid | NOT NULL / FK→Inspections, Restrict |
+| InspectionTemplateItemId | uuid | NOT NULL / FK→TemplateItems, Restrict |
+| DisplayOrder | integer | NOT NULL、実施時点の順番 |
+| ItemName | varchar(200) | NOT NULL、スナップショット |
+| InputType | smallint | NOT NULL、スナップショット |
+| Unit | varchar(50) | NULL、スナップショット |
+| MinimumValueSnapshot | numeric(18,4) | NULL、Web追加 |
+| MaximumValueSnapshot | numeric(18,4) | NULL、Web追加 |
+| CheckValue | boolean | NULL |
+| NumericValue | numeric(18,4) | NULL |
+| TextValue | varchar(1000) | NULL |
+| IsAbnormal | boolean | NOT NULL |
+| Comment | varchar(1000) | NULL |
+
+UNIQUE `(InspectionId,InspectionTemplateItemId)`。実施開始時に有効なテンプレート項目の`InspectionResult`レコードを**空値スナップショットとして生成**する（写真登録前にResult IDが存在するため）。下書き保存では値を更新、完了では必須/全項目の整合を検証する。
+
+### 4.12 InspectionPhotos（写真メタデータ）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| InspectionId | uuid | NOT NULL / FK→Inspections, Restrict |
+| InspectionResultId | uuid | NULL / FK→Results, Restrict（新規登録時は原則必須） |
+| StorageKey | varchar(255) | NOT NULL / UNIQUE、サーバー生成 |
+| OriginalFileName | varchar(255) | NULL、表示専用・サニタイズ |
+| ContentType | varchar(100) | NOT NULL、画像判定後に確定 |
+| FileSize | bigint | NOT NULL、正値 |
+| ContentHashSha256 | char(64) | NOT NULL、移行検証にも使用 |
+| StorageState | varchar(24) | NOT NULL、Staging/Ready/PendingDelete |
+| Caption | varchar(200) | NULL |
+| DisplayOrder | integer | NOT NULL、0以上 |
+| CapturedAtUtc | timestamptz | NOT NULL |
+
+Index：`InspectionId,DisplayOrder`、`InspectionResultId`、`StorageState`。旧版の`RelativePath`を廃止し、クライアントにパスを渡さない。旧データを移行する場合は旧RelativePathを解析して新StorageKeyへ変換し、新たに実ファイルを配置する。
+
+### 4.13 AuditLogs（監査）
+
+| 列 | 型 | ルール |
+|---|---|---|
+| Id | uuid | PK |
+| OccurredAtUtc | timestamptz | NOT NULL |
+| OperatorId | uuid | NULL / FK→Operators、失敗ログイン等を考慮 |
+| ActionType | smallint | NOT NULL |
+| EntityType | smallint | NOT NULL |
+| EntityId | uuid | NULL（ログイン失敗等のシステム操作） |
+| BeforeValue | jsonb | NULL、公開可能な変更要約 |
+| AfterValue | jsonb | NULL、公開可能な変更要約 |
+| Reason | varchar(1000) | NULL |
+| Succeeded | boolean | NOT NULL |
+| CorrelationId | varchar(100) | NULL |
+
+Index：`OccurredAtUtc DESC`、`OperatorId`、`ActionType`、`EntityType,EntityId`。監査ログにPasswordHash、Cookie、原本画像、個人情報全文を入れない。正常なDB更新と同時にコミットする業務ログと、認証失敗等の独立書き込みログを区別する。
+
+### 4.14 DBスキーマ上の主要SQL例
+
+```sql
+-- 実スキーマ名はEF Coreの命名方針と一致させる。
+CREATE UNIQUE INDEX ux_schedules_equipment_date_active
+ON inspection_schedules (equipment_id, scheduled_date)
+WHERE is_cancelled = false;
+
+CREATE UNIQUE INDEX ux_template_code_version
+ON inspection_templates (template_code, version);
+
+CREATE UNIQUE INDEX ux_template_code_active
+ON inspection_templates (template_code)
+WHERE is_active = true;
+
+CREATE UNIQUE INDEX ux_results_inspection_item
+ON inspection_results (inspection_id, inspection_template_item_id);
+
+CREATE UNIQUE INDEX ux_inspections_schedule
+ON inspections (inspection_schedule_id);
+```
+
+**注**：上記は概念DDLである。正式なテーブル・列のsnake_case名称、Index作成順序、既存データ補正はEF Core Migrationに合わせて決定する。既存SQLiteのEntity構成をそのままコピーしてPostgreSQLへMigration適用することはしない。
+
+### 4.15 PostgreSQLへの型マッピングと既存差異
+
+| Desktop型・保存 | Web型・保存 | 移行時注意 |
+|---|---|---|
+| `Guid` | `uuid` | 既存値の保持可否を確認 |
+| `DateOnly` | `date` | タイムゾーン変換不要 |
+| `DateTimeOffset` | UTC `timestamptz` | オフセットをUTCに正規化 |
+| `double?`（閾値） | `decimal?` / `numeric(18,4)` | 丸めルール・有効桁の確認 |
+| `decimal?` | `numeric(18,4)` | 旧結果の精度照合 |
+| Enumの文字列/整数混在 | `smallint` | 値を明示的に変換し未定義値は停止 |
+| `Operator.PasswordHash` | `AspNetUsers.PasswordHash` | 直接コピーではなく移行・再登録方針を定める |
+| `Photo.RelativePath` | `StorageKey` / private files | 実ファイルコピーとHash検証 |
+| Template `(EquipmentType,Version)` | `(TemplateCode,Version)` | TemplateCode採番・重複解消 |
+
+## 5. DbContextとマイグレーション
+
+### 5.1 コンテキスト
+
+`InspectionDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>`を採用すると、業務テーブルとIdentityテーブルを**一つのMigration履歴**で管理できる。Identityの既定テーブル構成が業務設定に混ざり過ぎる場合はConfigurationクラスを分離する。
+
+```csharp
+public sealed class InspectionDbContext
+    : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
+{
+    public DbSet<FactorySite> FactorySites => Set<FactorySite>();
+    public DbSet<Location> Locations => Set<Location>();
+    public DbSet<Equipment> Equipments => Set<Equipment>();
+    public DbSet<Operator> Operators => Set<Operator>();
+    public DbSet<InspectionTemplate> InspectionTemplates => Set<InspectionTemplate>();
+    public DbSet<InspectionTemplateItem> InspectionTemplateItems => Set<InspectionTemplateItem>();
+    public DbSet<InspectionSchedule> InspectionSchedules => Set<InspectionSchedule>();
+    public DbSet<Inspection> Inspections => Set<Inspection>();
+    public DbSet<InspectionResult> InspectionResults => Set<InspectionResult>();
+    public DbSet<InspectionPhoto> InspectionPhotos => Set<InspectionPhoto>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+}
+```
+
+EF設定の要点：
+
+- `Inspection.Revision`は`.IsConcurrencyToken()`を指定し、正常更新ごとに必ず増分する。
+- 日付/数値/型変換は`IEntityTypeConfiguration<T>`に集約。
+- 外部キーの削除動作は明示的に`Restrict`/`NoAction`とし、歴史データの誤削除を防止。
+- 部分インデックスはNpgsqlで`HasFilter("is_cancelled = false")`等を使用しMigration内の生成SQLをレビュー。
+- エラー時、`DbUpdateConcurrencyException`→409、一意違反→409、FK違反・対象未存在は意味に応じて422/404へ変換。
+- Web/APIの起動時に本番DBへ自動Migrationを実行しない。デプロイ手順で別実行。
+
+### 5.2 DB接続・資格情報
+
+- `ConnectionStrings__FacilityDb`を環境変数/Secretで供給し、リポジトリへ埋め込まない。
+- `facility_app`は通常DMLと必要なシーケンス権限のみ。DDLはMigration専用のロールで実行。
+- PostgreSQLの5432は非公開。NginxとAPIは外部公開、DBはinternal networkのみ。
+- 運用環境では`EnableSensitiveDataLogging`を無効にする。
+
+## 6. Application Use Case詳細
+
+### 6.1 `CreateSchedule`
+
+**Request**：`ScheduledDate: DateOnly`, `EquipmentId`, `InspectionTemplateId`, `AssignedOperatorId`, `Notes?`。
+
+1. ロール`MaintenanceManager`を検証。
+2. `IClock`からJSTの当日を導出し、過去日禁止を検証。
+3. Equipmentが存在し`InService`、関連工場・場所が有効か確認。
+4. Templateが有効・EquipmentType一致を確認。
+5. 担当者が有効Inspectorか、Identityロールと紐付けを検証。
+6. `InspectionSchedule`生成、`Inspection(NotStarted, Revision=1)`生成。
+7. 両方と`AuditLog(Create)`を同一トランザクションでSaveChanges。
+8. 競合により部分UNIQUE違反の場合409 `schedule_duplicate`を返す。
+
+### 6.2 `UpdateSchedule` / `CancelSchedule`
+
+- Managerのみ。`IsCancelled=false`かつInspectionが`NotStarted`であること。
+- UpdateはCreateと同じ整合性検証。`AssignedOperatorId`やテンプレート変更の場合、結果の空スナップショットは点検開始前なので未作成のままにする。
+- Cancelは`IsCancelled=true`へ変更し、監査に記録。物理削除しない。
+- 同時操作はトランザクションで点検状態を再取得し確認。必要なら行ロックを取り、取消と開始の競合を防止する。
+
+### 6.3 `StartInspection` / `StartOrResume`
+
+**Request**：`InspectionId`, `ExpectedRevision`。
+
+1. Cookieから得た認証主体のOperatorIdで予定の担当者を照合。
+2. 未取消かつ点検開始可能な状態か判定。
+3. 過去移行データにInspectionが欠損する場合は、同一Scheduleに1件のみ新規作成（UNIQUEで競合防止）。
+4. `NotStarted`または`Returned`なら`InProgress`へ、`InProgress`なら同じ実施者のみ読み込み継続。
+5. 初回開始でテンプレートの有効項目を検証し、`InspectionResult`の**空スナップショット**を1項目1件作る。
+6. 初回開始時の`StartedAtUtc`、実施者、Revision増分とAuditLogを保存。
+7. 保存済み結果と紐付いた写真メタデータを返す。`Completed`/`Approved`は再開不可。
+
+### 6.4 `SaveDraft`
+
+**Request**：`InspectionId`, `ExpectedRevision`, `Items: [{TemplateItemId,CheckValue?,NumericValue?,TextValue?,Comment?}]`。
+
+- 対象点検は`InProgress`、自分の担当であること。
+- `ExpectedRevision`一致を検証する。アイテムIDはテンプレート所属かつ重複なし。下書きは全項目送信を推奨（未送信項目を消すか維持するか曖昧にしない）。本設計は**全項目スナップショット送信**とする。
+- 値種別は厳格、必須未入力は許可。`IsAbnormal`はサーバーで再計算。
+- 写真の追加・削除は専用APIを使用し、**Draft APIが送っていない写真を一括削除しない**。この仕様はDesktopの「画面写真一覧を同期」と異なるWeb向け変更。
+- Result更新＋Revision増分＋AuditLog(DraftSave)を同一トランザクションで保存し、新Revisionを返す。
+- 二重送信によって同一結果が二重挿入されないよう、既存Resultの更新を基本とする。
+
+### 6.5 `CompleteInspection`
+
+**Request**：`InspectionId`, `ExpectedRevision`。事前の下書き保存が完了していること。完了API自体は結果値を再送せず、DB保存済み値を正として検証する。
+
+1. ロール・所有権・状態`InProgress`・Revisionを検証。
+2. Scheduleとテンプレート固定版を取得。
+3. アクティブなテンプレート項目とResultの集合が一致するか検証（不足/余剰/重複を拒否）。
+4. 必須項目の入力が存在すること、数値の形式・型・有効範囲を検証する。閾値外はエラーにせず`IsAbnormal=true`。
+5. Result値、結果側スナップショット、画像Ready状態を照合。
+6. `Inspection.Complete(now)`、Revision増分、`AuditLog(InspectionComplete)`。
+7. 同一トランザクションでコミット。新状態とRevisionを返す。
+
+**注意**：この方式ではUIが「下書き保存 → そのレスポンスのRevisionで完了」の順に実行し、保存のネットワークエラー時は完了を実行しない。未保存の画面値を完了APIが暗黙に取り込むことはない。
+
+### 6.6 `ApproveInspection` / `ReturnInspection`
+
+- Managerのみ、`Status=Completed`かつRevision一致が必要。
+- Approve：`Inspection.Approve(now)`、`AuditLog(Approve)`を同一コミット。
+- Return：理由はTrim後1～500文字。`Inspection.Return(reason,now)`、`AuditLog(ReturnForCorrection)`を同一コミット。
+- Approved後の通常編集は禁止。Returnedからの再開後は結果を保持し、修正可能。
+- 承認者本人と実施者が同一になるのを禁止するかは要件上未確定。本設計ではManagerは直接点検実施しないため通常発生しない。
+
+### 6.7 `GetNotStarted` / `GetAbnormal` / `GetApprovalPending`
+
+```sql
+-- 未実施：新規予定のNotStartedを漏らさない
+SELECT s.*
+FROM inspection_schedules s
+LEFT JOIN inspections i ON i.inspection_schedule_id = s.id
+WHERE s.is_cancelled = false
+  AND (i.id IS NULL OR i.status = 1);
+```
+
+- `GetAbnormal`は`InspectionResults.IsAbnormal=true`の結果単位。Equipment、Schedule、PerformedBy、写真件数を関連付ける。
+- `GetApprovalPending`は`Status=Completed`、予定取消を除外。
+- `page>=1`、`1<=pageSize<=100`、ソートホワイトリスト、件数上限を適用。ユーザー入力をSQL ORDER BY文字列へ直接連結しない。
+
+### 6.8 `PublishTemplateVersion`
+
+- 新テンプレートは`TemplateCode`（例：`AIR-COMPRESSOR-DAILY`）とVersionで識別。
+- 使用開始前のドラフト版のみ直接編集可。公開または予定利用後の版は変更不可。
+- 更新時は同じTemplateCodeでVersionを+1して**新しいIDのテンプレートと項目**を複製する。
+- 最新版を有効化する際、旧版を無効化し一意制約を満たす。すでに作成されたScheduleは旧版IDを保持。
+- 旧データのTemplateCodeをどのルールで採番するかは移行設計で確定する。
+
+### 6.9 `SetOperatorActive` とロール変更
+
+- Identity UserとOperatorの有効性を一つのApplication Use Caseから変更。
+- 最後の有効Managerの無効化/降格を禁止し、Manager残数チェックと更新はロック/トランザクションで競合対策する。
+- Roleの正はIdentity Roles、Operatorは重複Roleを持たない。
+- 変更後はSecurityStampを更新し、既存ログインが無期限に旧ロール権限を持たないようにする。
+
+## 7. REST API設計
+
+共通プレフィックス：`/api/v1`。認証はSame-Origin Cookie、状態変更にはCSRF防御ヘッダーを使用。すべての保護APIでHTTPSを前提とする。
+
+### 7.1 認証
+
+| Method | Path | 認可 | 用途 |
+|---|---|---|---|
+| POST | `/auth/login` | 匿名 | ログイン、Cookie発行、レート制限 |
+| POST | `/auth/logout` | 認証済 | セッション失効 |
+| GET | `/auth/me` | 認証済 | 認証情報、OperatorId、Role、DisplayName |
+| GET | `/auth/csrf` | 匿名/認証済 | CSRFトークン取得（秘匿・キャッシュ制御） |
+
+### 7.2 業務エンドポイント
+
+| Method | Path | ロール | 処理 |
+|---|---|---|---|
+| GET | `/equipments` | Manager | 設備一覧 |
+| POST | `/equipments` | Manager | 設備登録 |
+| GET | `/equipments/{id}` | Manager | 設備詳細 |
+| PUT | `/equipments/{id}` | Manager | 設備更新 |
+| GET | `/templates` | Manager | テンプレート一覧 |
+| POST | `/templates` | Manager | テンプレート作成 |
+| POST | `/templates/{id}/versions` | Manager | 新版公開/作成 |
+| PATCH | `/templates/{id}/active` | Manager | 有効版切替 |
+| GET | `/schedules` | Manager / Inspector（自分のみ） | 予定検索 |
+| POST | `/schedules` | Manager | 予定作成 |
+| PUT | `/schedules/{id}` | Manager | 予定更新 |
+| POST | `/schedules/{id}/cancel` | Manager | 予定取消 |
+| POST | `/schedules/{id}/start` | Inspector（本人） | 点検開始・再開 |
+| GET | `/inspections` | Manager / Inspector（自分のみ） | 点検一覧 |
+| GET | `/inspections/{id}` | Manager / Inspector（本人） | 点検詳細 |
+| PUT | `/inspections/{id}/draft` | Inspector（本人） | 下書き |
+| POST | `/inspections/{id}/complete` | Inspector（本人） | 完了 |
+| POST | `/inspections/{id}/approve` | Manager | 承認 |
+| POST | `/inspections/{id}/return` | Manager | 差戻し |
+| GET | `/inspections/not-started` | Manager | 未実施 |
+| GET | `/inspections/abnormal` | Manager | 異常結果 |
+| GET | `/inspections/approval-pending` | Manager | 承認待ち |
+| POST | `/inspections/{id}/results/{resultId}/photos` | Inspector（本人） | 項目写真登録 |
+| DELETE | `/photos/{id}` | Inspector（本人） | 写真削除（論理→物理遅延） |
+| GET | `/photos/{id}/content` | Manager / Inspector（本人） | 認証付き写真取得 |
+| GET | `/operators` | Manager | 担当者一覧 |
+| POST | `/operators` | Manager | 担当者登録 |
+| PUT | `/operators/{id}` | Manager | 担当者更新 |
+| PATCH | `/operators/{id}/active` | Manager | 有効切替 |
+| GET | `/audit-logs` | Manager | 監査ログ検索 |
+| GET | `/operations/backups` | Manager | バックアップ状態表示（実行/復元は提供しない） |
+
+### 7.3 リクエスト・レスポンス例
+
+**下書き**：
+
+```json
+{
+  "expectedRevision": 3,
+  "items": [
+    {"templateItemId":"7e7cc38d-35d6-4f85-bc28-b7c936dd0001","checkValue":true,"numericValue":null,"textValue":null,"comment":"確認済み"},
+    {"templateItemId":"7e7cc38d-35d6-4f85-bc28-b7c936dd0002","checkValue":null,"numericValue":0.7,"textValue":null,"comment":null}
+  ]
+}
+```
+
+**成功時**（レスポンス200）：
+
+```json
+{
+  "inspectionId":"4a3b4f63-aa34-4e46-a13d-91e0fd8d0001",
+  "status":"InProgress",
+  "revision":4,
+  "savedAtUtc":"2026-11-21T00:00:00Z"
+}
+```
+
+ID・値は例示であり実データではない。
+
+**差戻し**：
+
+```json
+{"expectedRevision": 8, "reason": "数値項目の測定条件を確認してください。"}
+```
+
+### 7.4 HTTPエラー・ProblemDetails
+
+| HTTP | Error code例 | 意味 |
+|---:|---|---|
+| 400 | `invalid_request` | JSON不正・必須パラメータ欠落 |
+| 401 | `unauthenticated` | セッションなし／失効 |
+| 403 | `forbidden` | 認証済だが管理権限なし |
+| 404 | `not_found` | 対象なし、担当外の点検を秘匿 |
+| 409 | `stale_revision` | 更新競合 |
+| 409 | `schedule_duplicate` | 同設備同日の有効予定重複 |
+| 409 | `invalid_transition` | 状態遷移不可 |
+| 422 | `validation_failed` | 項目不一致・型不正・必須未入力 |
+| 413 | `photo_too_large` | アップロード上限超過 |
+| 429 | `rate_limited` | ログイン等のレート制限 |
+| 500 | `internal_error` | 予期しない例外、内部詳細を公開しない |
+
+レスポンスは`application/problem+json`を基本とし、`code`、`traceId`、検証エラーの項目名を拡張情報で返す。入力検証の機械可読な`code`と日本語UIメッセージは分離する。
+
+### 7.5 一覧レスポンス
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 5,
+  "totalCount": 0,
+  "sort": "scheduledDateDesc"
+}
+```
+
+- 画面の初期ページサイズ：点検者一覧・状態・未実施・異常は5、監査ログは10。
+- DBが全件を返してフロントで切り取る方式にしない。件数・項目と期間を指定する。
+
+## 8. 同時実行・トランザクション
+
+### 8.1 Revision方式
+
+1. 画面表示時に`Revision`を受け取る。
+2. 更新APIは`ExpectedRevision`を必須とする。
+3. EF CoreのConcurrencyTokenで旧値一致条件付きUPDATEを行う。
+4. 成功時にRevisionを+1して返す。
+5. `DbUpdateConcurrencyException`→409 `stale_revision`とし、再読込と差分確認を促す。
+
+同時の下書き保存、完了、承認、写真追加・削除はすべて点検Revisionに参加する。写真アップロード処理中の競合はファイルの後片付けも行う。`Revision`を照合するだけで更新せずに放置する読み取り→書き込みを避け、DBの条件付き更新で原子性を確保する。
+
+### 8.2 予定重複と取消・開始の競合
+
+- 予定重複は検査クエリだけでなくPostgreSQL部分UNIQUEで最終保証。
+- 予定取消と点検開始の競合はSchedule/Inspectionのロック順序を一定にして処理。必要なら`SELECT ... FOR UPDATE`相当を使用。
+- 2回のStartが同時に来てもScheduleに対するInspectionは1件のみ。UNIQUE違反は再取得して状態を判断。
+
+### 8.3 写真とDBの非原子的な更新
+
+写真ファイルとPostgreSQLを単一トランザクションにはできないため、ファイル先行・DB先行それぞれの障害を前提とする。`StorageState`と定期Reconcileで回復し、利用画面へはReady状態だけ表示する。ファイルが存在しない場合は再試行や管理者調査に残し、空画像の正常応答は返さない。
+
+## 9. 写真処理詳細
+
+### 9.1 写真アップロード
+
+入力：`InspectionId`、`InspectionResultId`、`ExpectedRevision`、`IFormFile`、Caption（任意）。
+
+1. Cookie/CSRFと担当者・状態InProgress・対象Resultが当該Inspectionに属することを検証。
+2. サイズ上限・許可形式（初期候補JPEG/PNG/WebP）・画像内容・圧縮爆弾対策等を検証。
+3. `staging/{random-key}`にファイルを保存しSHA-256計算。元ファイル名はパスに使用しない。
+4. DBトランザクションで`InspectionPhoto(StorageState=Staging)`、Revision増分、Auditを記録。
+5. ファイルを`active/{StorageKey}`へ確定し、Readyへ更新する。途中失敗は復旧ジョブへ委譲する。
+6. レスポンスにはPhotoId・写真表示API・新Revisionを返す。Readyへ至るまでUIでは処理中表示。
+
+一時・確定ストレージのパスはユーザー入力をそのまま結合しない。Nginxの静的ファイル配信対象に写真フォルダーを含めない。
+
+### 9.2 写真参照と削除
+
+- GET：写真が所属するInspectionの権限を確認してからストリーミング。適切な`Content-Type`、`nosniff`、非公開キャッシュ制御を返す。
+- DELETE：実施中かつ担当者一致、Revision一致。メタデータをPendingDeleteにし、画面には出さない。物理ファイルを削除・trash移動する非同期ワーカーを用意する。
+- **30日退避**：未参照または削除予約されたファイルをtrashへ。30日経過後に消去。DB上の履歴をどう保持するかは写真の消去ポリシーに従い、削除メタを残す場合もStorageKeyの公開を避ける。
+- 未参照stagingは1時間経過後に整理。ワーカーは冪等に動作し、二重実行で障害にならない。
+
+### 9.3 写真のバックアップ
+
+写真バックアップに対象ファイルの`StorageKey`、Size、SHA-256を列挙できるようにし、DBダンプと同じバックアップセットIDで保管。復元後に`Ready`写真のファイル存在・サイズ・Hash一致を検査する。
+
+## 10. 認証詳細
+
+### 10.1 Identityモデル
+
+```csharp
+public sealed class ApplicationUser : IdentityUser<Guid>
+{
+    // 認証識別子のみを保持。業務担当者情報はOperatorに置く。
+}
+```
+
+- `AspNetUsers.UserName`にLoginIdを置き、IdentityのNormalizedUserNameをユニーク検索に利用する。
+- パスワードはIdentity PasswordHasherの出力を保存し平文を永続化しない。
+- `AspNetUserRoles`がInspector/MaintenanceManager権限の正本。
+- Operator.IdはAuditやScheduleで参照、AuthUserIdがIdentityユーザーへ紐付く。
+- セッションにOperatorId・Roleだけを永続的な正本として埋め込まず、失効/権限変更が反映される仕組みを組み込む。
+
+### 10.2 Cookie/CSRF
+
+- Cookie: `Secure=true`、`HttpOnly=true`、適切な`SameSite`、限定されたPath/Domain、合理的な有効期限。
+- 状態変更`POST/PUT/PATCH/DELETE`について、Antiforgery Tokenを発行しヘッダーで検証する。JSON APIでもCookie認証であるためCSRF対策を省略しない。
+- GETには副作用を持たせない。ログイン・ログアウトもCSRF脅威モデルに含める。
+- ログイン回数制限・アカウントロックアウト、失敗監査（利用者存在を伏せる）、HTTPS前提。
+- APIエンドポイントが未認証なら302画面遷移ではなく401を返すよう設定。
+- Next.jsとAPIのドメインが分離した場合は設計見直し必須。CORSを無条件許可しない。
+
+### 10.3 認可
+
+- 属性 `[Authorize(Policy = "MaintenanceManagerOnly")]` 等は入口のロール検査。
+- 個別Inspectionの所有権チェックはApplication/Resource Authorizationで必ず実施。
+- 管理者ダッシュボード/全件参照はInspectorに公開しない。
+- 写真GETも親Inspectionへ辿り、未認証・権限外にストレージファイルを直接返さない。
+
+## 11. フロント詳細
+
+### 11.1 画面コンポーネント構造
+
+| 画面 | 主なコンポーネント | API |
+|---|---|---|
+| Login | LoginForm、ErrorBanner | auth/login, auth/me |
+| Member Dashboard | Calendar、DailyScheduleList、StatusBadge | schedules |
+| Inspection List | FilterBar、DataTable、Pagination | inspections |
+| Inspection Entry | InspectionHeader、ResultEditor、PhotoPanel、DirtyGuard、SaveBar | inspection detail/draft/complete/photos |
+| Admin Dashboard | SummaryCards、RecentInspections、PendingQueue | stats/inspections（集計APIを別途定義） |
+| Schedule Calendar | Calendar、ScheduleDialog、DependentSelect | schedules/equipment/templates/operators |
+| Approval Detail | ResultSummary、AbnormalSummary、PhotoGallery、ApproveReturnDialog | detail/approve/return |
+| Equipment | EquipmentTable、EquipmentForm | equipments |
+| Templates | TemplateList、TemplateVersionEditor | templates |
+| Operators | OperatorTable、OperatorForm | operators |
+| AuditLogs | AuditFilters、LogTable | audit-logs |
+
+### 11.2 点検入力のページライフサイクル
+
+1. `GET /inspections/{id}`で権限と状態確認、項目の結果・写真・Revision取得。
+2. テンプレート項目ごとに入力部品を切替：NormalAbnormal、DoneNotDone、Numeric、Text。
+3. 数値はフォームでは文字列として入力し、サーバーへ送る前に文化依存しない数値へ変換。値が不正なら完了前にエラー表示。
+4. 「下書き保存」で入力一覧とExpectedRevisionを送信し、レスポンスRevisionを画面状態に反映。
+5. 写真の追加・削除は専用APIで実施し、その都度Revisionを更新する。
+6. 「完了」は保存未反映の変更があれば**下書きを保存してから**実行。409時は処理を止めて再読込。
+7. 画面内遷移はDirtyGuard、ブラウザ離脱は可能な範囲でbeforeunload警告。
+
+### 11.3 日付・状態・エラー
+
+- 予定日は`YYYY-MM-DD`の文字列として扱い、タイムゾーン変換で日付が前日にずれないようにする。
+- 作成/レビュー時刻はAPIのUTC ISO8601をJSTへ表示変換。
+- 状態文言：未実施、実施中、完了・承認待ち、差戻し、承認済み。
+- エラーはFormFieldErrorとAlertを組み合わせ、HTTP `code`から利用者向け文言を解決する。
+- 設備状態による予定候補の絞り込みはクライアントでも実施するがAPIで再検査する。
+
+### 11.4 ページング
+
+| 一覧 | 初期件数 |
+|---|---:|
+| 担当者点検一覧 | 5 |
+| 全点検実施状況 | 5 |
+| 未実施一覧 | 5 |
+| 異常一覧 | 5 |
+| 操作履歴 | 10 |
+
+読み込み中はボタンの二重クリックを禁止。データが0件のときも正常な空状態を表示する。
+
+## 12. 監査詳細
+
+| きっかけ | ActionType例 | 内容 |
+|---|---|---|
+| 予定・設備・担当者作成 | Create | 操作者、対象ID、変更要約 |
+| 更新 | Update | 変更前後の差分（秘匿項目を除く） |
+| 予定取消 | Cancel | 理由/対象、日時 |
+| 点検開始 | InspectionStart | 実施者、状態変更 |
+| 下書き保存 | DraftSave（追加） | Revision、更新項目数。入力原本を無制限保存しない |
+| 点検完了 | InspectionComplete | 完了時刻、結果件数、異常数 |
+| 承認 | Approve | 審査者、状態変更 |
+| 差戻し | ReturnForCorrection | 理由、状態変更 |
+| 写真追加/削除 | PhotoAdded/PhotoDeleted（追加） | PhotoId、実施者 |
+| 認証成功/失敗 | Login / LoginFailed（追加） | 成否、時刻。パスワードは記録しない |
+| ログアウト | Logout | セッション終了（処理可能な範囲） |
+
+AuditActionTypeに新コードを割り当てる際は既存値と競合しないよう定数を確定し、Migration・JSON契約へ反映する。監査成功ログは業務更新と同じDBトランザクション、ログイン失敗は独立保存とする。
+
+## 13. エラー設計
+
+### 13.1 例外の扱い
+
+- `DomainException`：状態遷移・業務制約違反を表し、業務コードへ変換。
+- `ValidationException`：入力形式・必須・数値精度等を表し、422。
+- `DbUpdateConcurrencyException`：古いRevision、409。
+- `PostgresException`の固有エラーコードはInfrastructureで分類し、DB名・SQL・資格情報を外部に返さない。
+- 想定外例外は500とCorrelationId。内部スタックトレースは開発・監視ログ側のみ。
+- ファイル保存失敗は状態をReadyへしない。修復ジョブと運用アラートへつなげる。
+
+### 13.2 二重実行防止
+
+- UIは処理中にボタンを無効化するが、APIはそれに依存しない。
+- 完了、承認、取消などは現在の状態とRevisionで二重処理を拒否。
+- 写真アップロードのリトライは重複が起こり得るため、必要に応じてIdempotency-Keyを導入。初期段階でも同一ファイルが二重送信された場合の検出・削除手順をテストする。
+
+## 14. 本番環境運用詳細
+
+### 14.1 Docker Composeの構成要素
+
+```text
+facility-frontend      # Next.js（同一VPS配置案）
+facility-api           # .NET 10 API
+facility-photo-worker  # 同一アプリのWorker、またはAPI HostedService
+facility-postgres      # 作らない。既存のPostgreSQLサーバーに専用DB作成
+```
+
+Composeプロジェクト名を既存Invoice/FAQと分離する。内部ネットワーク接続・名前解決・PostgreSQLの接続ユーザー権限を確認。既存PostgreSQLコンテナの再構築や無条件アップグレードはしない。
+
+### 14.2 Nginx経路
+
+```text
+https://<facility-host>/           -> facility-frontend:3000
+https://<facility-host>/api/v1/    -> facility-api:8080/api/v1/
+https://<facility-host>/health/... -> facility-api:8080/health/...
+```
+
+`<facility-host>`は本番ドメインが決まるまでのプレースホルダー。運用前にHost、TLS証明書、ProxyHeaders、リクエスト容量上限を確定し、写真アップロードの最大サイズとNginx `client_max_body_size`を一致させる。
+
+### 14.3 設定項目
+
+| 環境変数/設定 | 目的 | 秘密 |
+|---|---|:---:|
+| `ConnectionStrings__FacilityDb` | PostgreSQL接続文字列 | ○ |
+| `ASPNETCORE_ENVIRONMENT` | 環境分離 | - |
+| `Authentication__CookieName` | Cookie名 | - |
+| `Authentication__ExpireMinutes` | セッション寿命 | - |
+| `Storage__RootPath` | 写真ボリューム | - |
+| `Storage__MaxUploadBytes` | 写真上限 | - |
+| `Frontend__BaseUrl` | 正規フロントURL | - |
+| `Logging__Level` | ログレベル | - |
+| `DataProtection__KeyRingPath` | Cookie暗号化キー永続化 | 取扱注意 |
+
+ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない。
+
+### 14.4 バックアップ・復元
+
+**バックアップ処理案**：
+
+1. アプリの書込が続く状態でも整合したDBダンプが作れるよう`pg_dump`を使用。
+2. 写真ファイルの状態がDBダンプとずれ得るため、バックアップセットID・取得開始/終了時刻・ファイル一覧を記録。必要なら一時的に書込を止めて一貫したスナップショットを取得。
+3. DB、写真、設定/Manifestを暗号化してVPS外へ転送し、保持世代を管理。
+4. 復元は新しい隔離環境でDB→写真の順に実施し、Readyの画像Hash・主要FK/件数を照合。成功時の切替手順を用意。
+5. 復元はWeb UIへ開放せず、運用権限を持つ管理者が記録付きで実施する。
+
+**注意**：`pg_dump`はDBについてのスナップショットであり、ファイル保存領域まで同時にスナップショット化するものではない。バックアップ一貫性は運用で追加対策が必要。
+
+### 14.5 監視と障害対応
+
+- `/health/live`は生存、`/health/ready`は依存先利用可能性。
+- ディスク使用率、PostgreSQL容量、写真量、Compose再起動回数、HTTP 5xx、認証失敗率を監視。
+- Nginx/TLS更新を既存運用に統合。既存Invoiceと同一ドメインでパスを共有する場合はルーティング衝突に注意。
+- デプロイ時はMigrationの適用記録・DBバックアップID・イメージタグをログに残す。
+
+## 15. テスト詳細（最小セット）
+
+### 15.1 Domain単体
+
+| Test ID | 入力・状況 | 期待値 |
+|---|---|---|
+| D-01 | `InProgress→Completed` | 成功 |
+| D-02 | `Approved→InProgress` | 拒否 |
+| D-03 | 差戻し理由空/501文字 | 拒否 |
+| D-04 | Numericの下限より小、下限と同値、上限と同値、上限超 | 異常/正常/正常/異常 |
+| D-05 | `CheckValue=false` | 異常 |
+| D-06 | Text入力 | 自動異常なし |
+| D-07 | 必須未入力でDraft | 保存可能 |
+| D-08 | 必須未入力でComplete | 422 |
+| D-09 | 異なる入力型を同時送信 | 422 |
+| D-10 | 同一テンプレート項目IDを二重送信 | 422 |
+
+### 15.2 PostgreSQL統合
+
+| Test ID | 操作 | 期待値 |
+|---|---|---|
+| DB-01 | 空DBにMigration | テーブル/Index/FK構築成功 |
+| DB-02 | 同設備同日の有効予定を2件同時登録 | 片方だけ成功、片方409 |
+| DB-03 | 取消後の同設備同日再作成 | 成功 |
+| DB-04 | ScheduleにInspectionを2件 | UNIQUE違反 |
+| DB-05 | 同一Inspection/TemplateItemのResultを2件 | UNIQUE違反 |
+| DB-06 | 古いRevisionで下書き | 409、先行更新が維持される |
+| DB-07 | 完了直前に他端末が写真追加 | 古いRevisionの完了を拒否 |
+| DB-08 | 監査書込失敗 | 業務変更もロールバック |
+| DB-09 | テンプレート新版発行 | 旧予定が旧版を参照し続ける |
+| DB-10 | 未実施検索 | NotStarted行あり・Inspection欠損の両方を取得 |
+
+### 15.3 API認証・写真
+
+| Test ID | シナリオ | 期待値 |
+|---|---|---|
+| API-01 | 匿名がGET `/inspections` | 401 |
+| API-02 | Inspectorが管理API | 403 |
+| API-03 | Inspectorが他人の点検へアクセス | 404相当 |
+| API-04 | 期限切れCookieでPOST | 401 |
+| API-05 | Cookie認証でCSRFトークンなしの更新 | 拒否 |
+| API-06 | 成功ログイン後の無効化 | 次回検証時アクセス拒否 |
+| API-07 | 画像でないファイルを写真APIへ送信 | 4xxで拒否 |
+| API-08 | 写真GETを権限外から試行 | 内容非公開 |
+| API-09 | 写真保存途中にDB/FS障害 | 不整合を記録・再調整可能 |
+| API-10 | 承認・差戻し同時実行 | 片方のみ成功 |
+
+### 15.4 Frontend/E2E
+
+- 管理者ログイン→設備/テンプレート確認→予定登録→担当者ログイン→開始→入力/写真→下書き→再開→完了→管理者承認。
+- 完了後に差戻しと承認を両方実行できないこと、差戻しからの再開を別シナリオで試験。
+- ブラウザ幅を変更したサイドバー/ドロワー、キーボードでの操作、フォームメッセージ、一覧0件・ページングを確認。
+- 旧DesktopローカルDBにアクセスしないことを確認。
+
+### 15.5 CIゲート
+
+```text
+Pull Request
+  -> Backend restore/build
+  -> Backend unit tests
+  -> PostgreSQL integration tests
+  -> EF migration consistency check
+  -> Frontend install/lint/typecheck/tests
+  -> (必要なら) E2E smoke
+  -> Security/dependency checks
+```
+
+実装の形が固まるまではテストケースとCIの段階追加を許容するが、VPS公開前に認可・制約・Migration・写真の重要経路を必須ゲートとする。
+
+## 16. 旧Desktop版との対応表
+
+| 原典ソース／概念 | Web版の移行先・方針 |
+|---|---|
+| `Domain/Sites/FactorySite.cs` | Domain.FactorySiteを継承・検証 |
+| `Domain/Locations/Location.cs` | Domain.Locationを継承 |
+| `Domain/Equipments/Equipment.cs` | Domain.Equipmentと状態遷移を継承 |
+| `Domain/Operators/Operator.cs` | Auth属性をIdentityへ分離しOperatorを業務モデルに整理 |
+| `Domain/InspectionTemplates/*` | Domain.Template＋TemplateCode/版固定を追加 |
+| `Domain/Inspections/InspectionSchedule.cs` | Application.Schedule＋PostgreSQL部分UNIQUE |
+| `Domain/Inspections/Inspection.cs` | Domain.Inspection＋Revisionを追加 |
+| `Domain/Inspections/InspectionResult.cs` | Result＋基準値スナップショット追加 |
+| `Domain/Inspections/InspectionPhoto.cs` | StorageKey＋状態管理へ変更 |
+| `Domain/AuditLogs/AuditLog.cs` | AuditをWebの主要操作へ拡張 |
+| `Data/InspectionDbContext.cs` | Infrastructure.PersistenceのNpgsql版DbContext |
+| `Data/InspectionRepository.cs` | Application.UseCasesへ分割、EF実装はInfrastructureへ |
+| `Data/InspectionPhotoStorage.cs` | IPhotoStore＋LocalPhotoStore＋Reconcile Worker |
+| `Services/Authentication/AuthenticationService.cs` | IdentityService（Cookie / Identity） |
+| `Services/Authentication/CurrentUserSession.cs` | Auth Claims＋CurrentUser実装 |
+| `Services/Backup/DatabaseBackupService.cs` | pg_dump＋写真バックアップの運用スクリプトへ |
+| `ViewModels/*` | Next.jsページ、features、hooks、フォームコンポーネントに再設計 |
+| `Views/*` | Avalonia XAMLを直接流用しない。Web画面として新規製造 |
+| `FacilityInspection.Tests/*` | Domainルールを選別移植、PostgreSQL/API/E2Eを追加 |
+
+**原典の既知レビュー項目の反映**：未実施判定で`NotStarted`を拾う、結果辞書の重複Addを避ける、監査対象を拡張、Repository生成をDIに統一する。
+
+## 17. 要件トレーサビリティ
+
+| 要件ID | 設計セクション | 主なテスト |
+|---|---|---|
+| WEB-COM-001/002 | 5, 7, 10 | API-01～06 |
+| WEB-COM-003～007 | 7, 8, 11, 13 | Frontend/E2E, DB-06 |
+| WEB-MEM-001～003 | 6.7, 7, 11 | DB-10, E2E |
+| WEB-MEM-004 | 6.3, 8 | D-01/02, DB-04 |
+| WEB-MEM-005～007 | 6.4/6.5, 11 | D-04～10 |
+| WEB-MEM-008 | 9, 11 | API-07～09 |
+| WEB-MEM-009～011 | 6.4/6.5, 8 | D-07/08, DB-06/07 |
+| WEB-ADM-001～006 | 6.7, 7, 11 | DB-10, E2E |
+| WEB-ADM-007/008 | 6.6, 7 | D-01～03, API-10 |
+| WEB-ADM-009～012 | 4, 6.1/6.8/6.9, 7 | DB-02/03/09 |
+| WEB-ADM-013/014 | 12, 14 | DB-08, Backup Drill |
+
+## 18. 実装前の決定待ち・整合性レビュー
+
+| ID | 内容 | 決定方法 |
+|---|---|---|
+| DEC-01 | Next.js配信先とFacility用ホスト名 | VPS容量と公開ドメイン確認後決定。本書は同居案 |
+| DEC-02 | 写真1枚の最大バイト数・ピクセル数 | 実運用・VPS容量から設定値決定 |
+| DEC-03 | バックアップ頻度・保持世代・RPO/RTO | VPS容量・復元試験に合わせて決定 |
+| DEC-04 | 旧データを移行するかデモ用新規DBとするか | 既存SQLite実データ有無で決定 |
+| DEC-05 | 旧TemplateCodeの生成規則 | 既存テンプレート一覧・命名規約を確認 |
+| DEC-06 | Auth/Operatorの詳細ユーザー登録フロー | メール登録を使うか管理者発行のみか確定（初期案：管理者発行） |
+| DEC-07 | 写真メタの削除後保持期間 | 運用上の監査・保存ポリシーを確定 |
+| DEC-08 | APIをControllersで統一するかFeature Endpointsへ変更するか | 本書はControllers採用として製造開始 |
+| DEC-09 | 集計専用`/dashboard` API | 画面デザイン時にQueryと返却形式を確定 |
+
+**本書で明示的に変更した部分**：Identityへの認証分離、テンプレート系列コードと版管理、点検Resultの空値生成＋閾値スナップショット、写真の独立APIと状態管理、PostgreSQL部分UNIQUE、Revision競合、VPSバックアップ運用。
+
+## 19. 変更履歴・参考
+
+| 版 | 日付 | 更新 |
+|---|---|---|
+| 0.1 | 2026-11-21 | Desktop版3文書を参照し、Web版のDB/API/クラス/認証/写真/運用/試験の詳細案を作成 |
+
+- Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
+- PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>
+- Npgsql EF Core: <https://www.npgsql.org/efcore/>
+- ASP.NET Core Antiforgery: <https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0>
+- ASP.NET Core API Cookie Response: <https://learn.microsoft.com/en-us/aspnet/core/security/authentication/api-endpoint-auth?view=aspnetcore-10.0>
