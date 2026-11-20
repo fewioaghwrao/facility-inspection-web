@@ -1,0 +1,29 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# 秘密情報・ローカル設定
+.env
+deploy/**/.env
+appsettings.*.local.json
+backend/src/FacilityInspection.Api/keys/
+
+# ローカル写真ストレージ
+backend/.local-storage/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 作業用スナップショット
+.snapshot.tar.gz

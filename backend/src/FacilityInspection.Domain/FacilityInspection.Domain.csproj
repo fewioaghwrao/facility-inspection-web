@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain は外部パッケージ・他レイヤーに依存しない -->
+</Project>

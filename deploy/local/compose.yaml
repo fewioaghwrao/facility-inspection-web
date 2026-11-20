@@ -1,0 +1,32 @@
+# ローカル開発専用の PostgreSQL 16。
+# 本番では既存の PostgreSQL サーバーに専用DBを作るため、このファイルは使わない（基本設計書 9章）。
+name: facility-inspection-local
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: facility-inspection-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: facility_inspection_db
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres_local_only}
+      # initdb/01-roles.sh が参照する（アプリ用・Migration用ロール）
+      FACILITY_MIGRATOR_PASSWORD: ${FACILITY_MIGRATOR_PASSWORD:-migrator_local_only}
+      FACILITY_APP_PASSWORD: ${FACILITY_APP_PASSWORD:-app_local_only}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # 127.0.0.1 のみに公開（LANへ出さない）。既存のPostgreSQLと衝突しないよう 15432 を既定にする
+      - "127.0.0.1:${FACILITY_DB_PORT:-15432}:5432"
+    volumes:
+      - facility-db-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d facility_inspection_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  facility-db-data:

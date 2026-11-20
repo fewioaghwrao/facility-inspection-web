@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    EF Core は DbSet / 非同期 LINQ のためだけに参照する（プロバイダー非依存）。
+    Npgsql・Identity など具体的な実装は Infrastructure に置く。
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FacilityInspection.Domain\FacilityInspection.Domain.csproj" />
+  </ItemGroup>
+</Project>

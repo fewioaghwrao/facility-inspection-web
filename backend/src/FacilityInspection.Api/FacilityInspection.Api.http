@@ -1,0 +1,127 @@
+# VS / VS Code (REST Client) 用。上から順に実行する（Cookie は自動保持される）
+@base = http://localhost:5080
+
+### CSRF トークン取得（ログイン前）
+# @name csrf
+GET {{base}}/api/v1/auth/csrf
+
+### ログイン
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.$.token}}
+
+{ "loginId": "admin", "password": "demo-pass-2026" }
+
+### CSRF トークン再取得（ログイン後はユーザーに紐づくトークンが必要）
+# @name csrf2
+GET {{base}}/api/v1/auth/csrf
+
+### 自分の情報
+GET {{base}}/api/v1/auth/me
+
+### ログアウト
+POST {{base}}/api/v1/auth/logout
+X-CSRF-TOKEN: {{csrf2.response.body.$.token}}
+
+### ヘルスチェック
+GET {{base}}/health/ready
+
+###############################################################
+# マスタAPI（MaintenanceManager でログインしてから実行）
+###############################################################
+
+# @name csrfM
+GET {{base}}/api/v1/auth/csrf
+
+### 工場 作成
+# @name site
+POST {{base}}/api/v1/factory-sites
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "code": "F2", "name": "第2工場", "description": "http ファイルからの登録" }
+
+### 工場 一覧
+GET {{base}}/api/v1/factory-sites?includeInactive=true&sort=code
+
+### 設置場所 作成
+# @name location
+POST {{base}}/api/v1/locations
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "factorySiteId": "{{site.response.body.$.id}}", "code": "B1-PUMP", "name": "地下ポンプ室", "floor": "B1" }
+
+### 設備 作成
+# @name equipment
+POST {{base}}/api/v1/equipments
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{
+  "locationId": "{{location.response.body.$.id}}",
+  "equipmentCode": "CWP-201",
+  "name": "冷却水ポンプB",
+  "equipmentType": "CoolingWaterPump",
+  "manufacturer": "デモポンプ製作所",
+  "installedOn": "2023-10-01"
+}
+
+### 設備 一覧（絞り込み）
+GET {{base}}/api/v1/equipments?equipmentType=CoolingWaterPump&status=InService&sort=location
+
+### テンプレート 作成（v1 ドラフト）
+# @name tpl
+POST {{base}}/api/v1/templates
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{
+  "templateCode": "COOLING-PUMP-WEEKLY",
+  "name": "冷却水ポンプ週次点検",
+  "equipmentType": "CoolingWaterPump",
+  "items": [
+    { "itemName": "漏水", "inputType": "NormalAbnormal", "displayOrder": 0, "isRequired": true },
+    { "itemName": "吐出圧力", "inputType": "Numeric", "unit": "MPa", "minimumValue": 0.2, "maximumValue": 0.4, "displayOrder": 1, "isRequired": true },
+    { "itemName": "グリス補給", "inputType": "DoneNotDone", "displayOrder": 2, "isRequired": false }
+  ]
+}
+
+### テンプレート 公開＋有効化
+POST {{base}}/api/v1/templates/{{tpl.response.body.$.id}}/publish
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "activate": true }
+
+### テンプレート 新版ドラフト作成
+POST {{base}}/api/v1/templates/{{tpl.response.body.$.id}}/versions
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+### テンプレート 各系列の最新版
+GET {{base}}/api/v1/templates?latestOnly=true
+
+### 担当者 作成
+# @name op
+POST {{base}}/api/v1/operators
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "loginId": "inspector3", "displayName": "点検 次郎（デモ）", "role": "Inspector", "password": "initial-pass-01" }
+
+### 担当者 一覧
+GET {{base}}/api/v1/operators?includeInactive=true
+
+### 担当者 パスワード再設定
+POST {{base}}/api/v1/operators/{{op.response.body.$.id}}/password
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "newPassword": "changed-pass-02" }
+
+### 担当者 無効化
+PATCH {{base}}/api/v1/operators/{{op.response.body.$.id}}/active
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "isActive": false }

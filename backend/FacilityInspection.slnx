@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FacilityInspection.Domain/FacilityInspection.Domain.csproj" />
+    <Project Path="src/FacilityInspection.Application/FacilityInspection.Application.csproj" />
+    <Project Path="src/FacilityInspection.Infrastructure/FacilityInspection.Infrastructure.csproj" />
+    <Project Path="src/FacilityInspection.Api/FacilityInspection.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FacilityInspection.UnitTests/FacilityInspection.UnitTests.csproj" />
+    <Project Path="tests/FacilityInspection.IntegrationTests/FacilityInspection.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

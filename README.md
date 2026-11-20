@@ -14,6 +14,19 @@
 - [`docs/design/FacilityInspection_基本設計書.md`](docs/design/FacilityInspection_基本設計書.md) — システム・レイヤ構成、画面と導線、ER図、認証、DB/VPS運用、開発戦略
 - [`docs/design/FacilityInspection_詳細設計書.md`](docs/design/FacilityInspection_詳細設計書.md) — 11業務テーブル＋Identity、物理型、制約、API、Use Case、写真・Revision、試験項目
 
+## ローカル開発（バックエンド）
+
+ローカルのPostgreSQL（Docker）とAPIの起動手順は [`backend/README.md`](backend/README.md) を参照。
+
+```powershell
+cd backend
+./scripts/db-up.ps1                          # PostgreSQL 16（localhost:15432）
+./scripts/db-add-migration.ps1 InitialCreate # 初回のみ
+./scripts/db-update.ps1
+./scripts/seed-demo.ps1
+dotnet run --project src/FacilityInspection.Api --launch-profile http
+```
+
 ## 重要な設計決定
 
 | テーマ | 採用案 |
