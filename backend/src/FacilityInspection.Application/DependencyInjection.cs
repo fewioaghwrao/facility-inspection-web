@@ -1,4 +1,7 @@
+using FacilityInspection.Application.AuditLogs;
+using FacilityInspection.Application.Dashboard;
 using FacilityInspection.Application.Inspections;
+using FacilityInspection.Application.Operations;
 using FacilityInspection.Application.Masters.Equipments;
 using FacilityInspection.Application.Masters.FactorySites;
 using FacilityInspection.Application.Masters.Locations;
@@ -23,6 +26,9 @@ public static class DependencyInjection
         services.AddScoped<InspectionQueryService>();
         services.AddScoped<InspectionService>();
         services.AddScoped<PhotoService>();
+        services.AddScoped<DashboardService>();
+        services.AddScoped<AuditLogService>();
+        services.AddScoped<BackupStatusService>();
         return services;
     }
 }

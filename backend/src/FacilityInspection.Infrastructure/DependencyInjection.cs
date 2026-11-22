@@ -3,7 +3,10 @@ using FacilityInspection.Infrastructure.Identity;
 using FacilityInspection.Infrastructure.Observability;
 using FacilityInspection.Infrastructure.Persistence;
 using FacilityInspection.Infrastructure.Seed;
+using FacilityInspection.Infrastructure.Operations;
 using FacilityInspection.Infrastructure.Storage;
+using FacilityInspection.Application.Operations;
+using Microsoft.Extensions.Logging;
 using FacilityInspection.Application.Photos;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Identity;
@@ -70,6 +73,20 @@ public static class DependencyInjection
             };
         });
         services.AddScoped<PhotoMaintenance>();
+
+        // ---- バックアップ状態（WEB-ADM-014）----
+        services.Configure<BackupOptions>(configuration.GetSection(BackupOptions.SectionName));
+        services.AddSingleton<IBackupStatusReader>(sp =>
+        {
+            var o = sp.GetRequiredService<IOptions<BackupOptions>>().Value;
+            var root = Path.IsPathRooted(o.RootPath) ? o.RootPath : Path.Combine(environment.ContentRootPath, o.RootPath);
+            return new FileBackupStatusReader(root, sp.GetRequiredService<ILogger<FileBackupStatusReader>>());
+        });
+        services.AddSingleton(sp =>
+        {
+            var o = sp.GetRequiredService<IOptions<BackupOptions>>().Value;
+            return new BackupPolicy { WarnAfterHours = o.WarnAfterHours, MaxListed = o.MaxListed };
+        });
         services.AddHostedService<PhotoReconcileWorker>();
 
         services

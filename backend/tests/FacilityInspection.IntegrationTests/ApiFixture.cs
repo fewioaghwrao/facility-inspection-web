@@ -24,6 +24,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>写真ストレージのルート（staging / active / trash）。</summary>
     public string PhotoRoot { get; } = Path.Combine(Path.GetTempPath(), "fi-it-photos-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>バックアップマニフェストの置き場。</summary>
+    public string BackupRoot { get; } = Path.Combine(Path.GetTempPath(), "fi-it-backups-" + Guid.NewGuid().ToString("N"));
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public async Task InitializeAsync()
@@ -43,6 +46,7 @@ public sealed class ApiFixture : IAsyncLifetime
             // 整理ジョブはテストから直接呼ぶ
             b.UseSetting("Storage:ReconcileEnabled", "false");
             b.UseSetting("Storage:StagingGraceMinutes", "0");
+            b.UseSetting("Backup:RootPath", BackupRoot);
         });
 
         await using var scope = Factory.Services.CreateAsyncScope();
@@ -54,7 +58,7 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await _db.DisposeAsync();
-        foreach (var dir in new[] { _keyDir, PhotoRoot })
+        foreach (var dir in new[] { _keyDir, PhotoRoot, BackupRoot })
         {
             try
             {

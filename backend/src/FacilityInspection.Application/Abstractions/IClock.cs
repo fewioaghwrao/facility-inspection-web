@@ -9,4 +9,7 @@ public interface IClock
     DateOnly TodayInBusinessZone { get; }
 
     DateTimeOffset ToBusinessTime(DateTimeOffset utc);
+
+    /// <summary>業務日（Asia/Tokyo）の 0:00 を UTC で返す。日付指定の期間検索に使う。</summary>
+    DateTimeOffset BusinessDayStartUtc(DateOnly date);
 }

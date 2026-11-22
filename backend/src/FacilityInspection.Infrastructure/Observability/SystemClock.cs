@@ -12,6 +12,12 @@ public sealed class SystemClock(TimeProvider timeProvider) : IClock
 
     public DateTimeOffset ToBusinessTime(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, BusinessZone);
 
+    public DateTimeOffset BusinessDayStartUtc(DateOnly date)
+    {
+        var local = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, BusinessZone.GetUtcOffset(local)).ToUniversalTime();
+    }
+
     private static TimeZoneInfo ResolveTokyo()
     {
         // .NET 6+ は Windows でも IANA ID を解決できるが、ICU 無効環境向けに Windows ID へフォールバック

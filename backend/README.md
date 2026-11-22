@@ -54,7 +54,7 @@ API 起動後に <http://localhost:5080/swagger> を開く（`--launch-profile h
 
 本番（Development 以外）では Swagger UI も `/openapi/v1.json` も公開しない。
 
-DB を作り直すときは `./scripts/db-reset.ps1`（ボリュームごと削除 → Migration → Seed）。
+DB を作り直すときは `./scripts/db-reset.ps1`（ボリュームごと削除 → Migration → Seed）。バックアップと復元訓練は「バックアップ（ローカル）」を参照。
 
 ### デモユーザー
 
@@ -244,6 +244,55 @@ backend/
 
 本番では Nginx の `client_max_body_size` を `Storage:MaxUploadBytes` より大きくし（例：`12m`）、写真フォルダーを静的配信の対象にしないこと。
 
+## 管理者向けAPI（ダッシュボード・監査ログ・バックアップ状態）
+
+すべて `MaintenanceManager` のみ。
+
+| Method | Path | 内容 |
+|---|---|---|
+| GET | `/api/v1/dashboard` | WEB-ADM-001。`date`（既定は業務日の今日）・`abnormalDays`（既定30）・`trendDays`（既定7） |
+| GET | `/api/v1/audit-logs` | WEB-ADM-013。`from`・`to`（業務日、両端含む）・`operatorId`・`actionType`・`entityType`・`entityId`・`succeeded`。既定 `pageSize=10`、sort `occurredDesc`（既定）/ `occurredAsc` |
+| GET | `/api/v1/operations/backups` | WEB-ADM-014。バックアップ状態（`Ok` / `Stale` / `Failed` / `None`）・最終成功日時・直近10回の履歴。実行・復元は提供しない |
+
+### ダッシュボードの集計定義
+
+取消済みの予定は数えない。状態は一覧 API と同じ定義（実績欠損は未実施扱い）。
+
+| 項目 | 定義 |
+|---|---|
+| `today` | 対象日の予定数と状態別件数。`progressRate` ＝（Completed＋Approved）÷ 予定数（0件なら null） |
+| `overdueNotStarted` / `overdueInProgress` | 対象日より前の予定で、未実施／実施中のまま |
+| `approvalPending` / `awaitingRework` | 承認待ち（Completed）／差戻し中（Returned）の総数 |
+| `abnormal` | 対象日までの `abnormalDays` 日間の異常結果数と異常のあった点検数（完了以降の点検のみ） |
+| `trend` | 対象日までの `trendDays` 日間の日別予定数と実施済み数 |
+| `pendingApprovals` / `recentAbnormal` | 承認待ち（古い順）・異常（新しい順）の先頭5件。一覧 API と同じ形 |
+
+### 監査ログ
+
+- 期間は業務日（Asia/Tokyo）で指定し、内部で UTC の範囲に変換する
+- `before` / `after` は変更内容の要約（JSON）。パスワード・Cookie・写真本体・点検の入力値は記録していない
+- アプリには更新・削除の API がなく、DB でもアプリ用ロールから UPDATE / DELETE を外している
+
+### バックアップ（ローカル）
+
+```powershell
+./scripts/backup-local.ps1                       # → backend/.local-backups/{BackupSetId}/
+./scripts/restore-local.ps1 -BackupSetId 20261123T001500Z   # 復元訓練（API は停止しておく）
+```
+
+バックアップセットの中身：
+
+| ファイル | 内容 |
+|---|---|
+| `db.dump` | `pg_dump -Fc`（オンラインでも整合したスナップショット） |
+| `photos-manifest.csv` | ダンプ直後の DB 上の Ready 写真（storage_key, file_size, sha256）＝DB と写真の整合点 |
+| `photos.zip` | マニフェストの写真ファイル（ハッシュ検証済みのものだけ。欠損があればバックアップ失敗） |
+| `manifest.json` | 結果（開始・終了日時、成否、各ファイルのサイズと SHA-256）。`GET /operations/backups` が読む |
+
+- `restore-local.ps1` はハッシュを確認してから DB（`pg_restore --clean`）と写真を戻し、DB 上の Ready 写真がすべて存在しサイズ・ハッシュが一致するかを検証する
+- 状態は「最新の実行が失敗 → `Failed`」「最後の成功から `Backup:WarnAfterHours`（既定26時間）超 → `Stale`」で判定する
+- 本番（VPS）では同じ形式の `manifest.json` を出すシェルスクリプトを用意し、暗号化して VPS 外へ転送・世代管理する（頻度・保持世代・RPO/RTO は DEC-03 で決定）
+
 ## 設計書からの補足・決定事項
 
 実装にあたり設計書で未確定だった点を以下のように決めた。
@@ -269,10 +318,13 @@ backend/
 | 写真の削除 API の Revision | DELETE に本文を付けないため `?expectedRevision=` で受け取る |
 | 写真の二重送信対策 | Idempotency-Key ではなく、同じ項目・同じ SHA-256 の再登録を 409 にする |
 | 写真の形式判定 | 外部ライブラリを使わず、ヘッダー（JPEG SOF / PNG IHDR / WebP VP8・VP8L・VP8X）から形式と寸法を読む |
+| ダッシュボード API（DEC-09） | `GET /dashboard` に当日・期限超過・承認待ち・差戻し中・異常・推移・先頭5件をまとめた |
+| バックアップ状態の情報源 | バックアップスクリプトが書く `manifest.json` を読む（API から DB サーバーやバックアップ先へは接続しない） |
 | Application 層の EF Core 参照 | `DbSet`・非同期 LINQ のためだけに `Microsoft.EntityFrameworkCore` を参照（Npgsql・Identity は Infrastructure） |
 
-## 次のステップ（README の推奨順：認証→マスタ→予定→点検→承認→写真→運用）
+## 次のステップ
 
-1. 管理者ダッシュボード集計（DEC-09）・監査ログ検索 API（WEB-ADM-001 / 013）
-2. 運用：バックアップ状態 API（WEB-ADM-014）、DB＋写真のバックアップ/復元スクリプト、Docker イメージと本番 compose・Nginx
-3. フロントエンド（Next.js）
+バックエンドの業務 API は要件定義書 4章の範囲がそろった。残りは：
+
+1. 本番配備：API の Dockerfile、本番 compose（既存 PostgreSQL・Nginx と接続）、VPS 用バックアップスクリプト、GitHub Actions（build / test / Migration 整合チェック）
+2. フロントエンド（Next.js 16）：ログイン、点検担当（カレンダー・点検入力）、管理者（ダッシュボード・各一覧・マスタ・監査）

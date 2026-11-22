@@ -21,6 +21,9 @@ backend/src/FacilityInspection.Api/keys/
 # ローカル写真ストレージ
 backend/.local-storage/
 
+# ローカルバックアップ
+backend/.local-backups/
+
 # OS
 .DS_Store
 Thumbs.db

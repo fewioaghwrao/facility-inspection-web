@@ -290,3 +290,22 @@ GET {{base}}{{photo.response.body.$.contentUrl}}
 ### 写真削除
 DELETE {{base}}/api/v1/photos/{{photo.response.body.$.photoId}}?expectedRevision={{photo.response.body.$.revision}}
 X-CSRF-TOKEN: {{csrfI.response.body.$.token}}
+
+###############################################################
+# 管理者向け（MaintenanceManager）
+###############################################################
+
+### ダッシュボード（今日）
+GET {{base}}/api/v1/dashboard
+
+### ダッシュボード（日付・期間指定）
+GET {{base}}/api/v1/dashboard?date=2026-12-01&abnormalDays=14&trendDays=14
+
+### 監査ログ（今日のログイン失敗）
+GET {{base}}/api/v1/audit-logs?actionType=LoginFailed&succeeded=false&from=2026-11-23&to=2026-11-23
+
+### 監査ログ（特定の点検の履歴、古い順）
+GET {{base}}/api/v1/audit-logs?entityType=Inspection&entityId={{started.response.body.$.id}}&sort=occurredAsc
+
+### バックアップ状態（scripts/backup-local.ps1 を実行すると Ok になる）
+GET {{base}}/api/v1/operations/backups
