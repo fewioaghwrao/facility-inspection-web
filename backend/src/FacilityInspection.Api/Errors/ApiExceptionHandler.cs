@@ -35,6 +35,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             ForbiddenException e => (403, e.Code, e.Message, null),
             ConflictException e => (409, e.Code, e.Message, null),
             RequestValidationException e => (422, e.Code, e.Message, e.Errors),
+            PayloadTooLargeException e => (413, e.Code, e.Message, null),
             StaleRevisionException e => (409, ErrorCodes.StaleRevision, e.Message, null),
             InvalidStateTransitionException e => (409, ErrorCodes.InvalidTransition, e.Message, null),
             DomainException { Code: DomainErrorCodes.TemplateLocked or DomainErrorCodes.ScheduleLocked } e => (409, e.Code, e.Message, null),
@@ -42,7 +43,12 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             DomainException e => (422, e.Code, e.Message, null),
             DbUpdateConcurrencyException => (409, ErrorCodes.StaleRevision, "他の端末で更新されています。再読込してください。", null),
             DbUpdateException e => MapDbUpdate(e),
+            BadHttpRequestException { StatusCode: 413 } => (413, ErrorCodes.PhotoTooLarge, "リクエストが大きすぎます。", null),
             BadHttpRequestException e => (e.StatusCode, ApiProblem.DefaultCode(e.StatusCode), "リクエストが不正です。", null),
+            // multipart の長さ上限超過など（フォーム読み取り時）
+            InvalidDataException e when e.Message.Contains("limit", StringComparison.OrdinalIgnoreCase)
+                => (413, ErrorCodes.PhotoTooLarge, "リクエストが大きすぎます。", null),
+            InvalidDataException => (400, ErrorCodes.InvalidRequest, "リクエストの形式が不正です。", null),
             _ => (500, ErrorCodes.InternalError, "予期しないエラーが発生しました。", null),
         };
 

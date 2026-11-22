@@ -29,10 +29,18 @@ public sealed class ApiSession(HttpClient client)
 
     public Task<HttpResponseMessage> DeleteAsync(string url) => SendAsync(HttpMethod.Delete, url, null);
 
+    /// <summary>multipart/form-data の送信（写真アップロード）。</summary>
+    public Task<HttpResponseMessage> PostMultipartAsync(string url, MultipartFormDataContent content, bool withCsrf = true)
+        => SendAsync(HttpMethod.Post, url, content, withCsrf);
+
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body, bool withCsrf = true)
     {
         using var request = new HttpRequestMessage(method, url);
-        if (body is not null)
+        if (body is HttpContent raw)
+        {
+            request.Content = raw;
+        }
+        else if (body is not null)
         {
             request.Content = JsonContent.Create(body, options: Json);
         }

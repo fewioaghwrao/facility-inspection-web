@@ -208,6 +208,42 @@ backend/
 3. 「完了」：未保存の変更があれば先に 2 を実行し、そのレスポンスの `revision` で `POST /complete`
 4. 409 `stale_revision` が返ったら処理を止めて再読込（`GET /inspections/{id}`）
 
+## 写真API
+
+| Method | Path | ロール | 内容 |
+|---|---|---|---|
+| POST | `/api/v1/inspections/{id}/results/{resultId}/photos` | Inspector（割当本人・実施中） | `multipart/form-data`：`file`・`expectedRevision`（必須）・`caption`・`capturedAtUtc`。201 で `photoId`・新しい `revision`・`contentUrl` を返す |
+| GET | `/api/v1/photos/{id}/content` | Manager / 担当の Inspector | 認可付きで画像を返す（`X-Content-Type-Options: nosniff`、`Cache-Control: private`、ETag）。権限外・未確定・削除済みは 404 |
+| DELETE | `/api/v1/photos/{id}?expectedRevision=n` | Inspector（割当本人・実施中） | 画面から外し（PendingDelete）、ファイルを trash へ退避。新しい `revision` を返す |
+
+### 写真のルール（要件定義書 5.4 / 詳細設計書 9章）
+
+- 形式はクライアントの Content-Type・拡張子を信用せず、**ファイルの中身**で JPEG / PNG / WebP を判定する。拡張子が付いていれば形式と一致すること（不一致・非画像は 422 `photo_invalid`）
+- 上限（`Storage:*` で変更可、DEC-02）：1枚 10MB（超過は 413 `photo_too_large`）、縦横 12,000px・4,000万画素、1項目 10枚（超過は 422 `photo_limit_exceeded`）。画素データは展開しない
+- 同じ項目に同じ内容の写真を再送すると 409 `photo_duplicate`（二重送信対策）
+- 追加・削除は点検の Revision を進める（古い Revision は 409 `stale_revision`）。完了後・承認後は追加・削除できない（409 `invalid_transition`）
+- 保存は「staging に保存（SHA-256 計算）→ 検査 → DB に Staging で登録 → active へ移動 → Ready」。DB登録前に失敗したファイルは即削除する
+- 保存処理中（Staging）の写真がある点検は完了できない（409 `photos_not_ready`）
+- ストレージキーはサーバー生成のランダム値（32桁16進）のみ。元ファイル名は表示専用で、パスには使わない。DB・API にパスは出さない
+
+### ストレージと整理ジョブ
+
+```text
+{Storage:RootPath}/
+├── staging/   受信直後（未確定）
+├── active/    確定済み（Ready）
+└── trash/     削除・未参照の退避先
+```
+
+ローカルでは `backend/.local-storage/photos`（Git 管理外）。API プロセス内の整理ジョブ（`PhotoReconcileWorker`、既定5分ごと）が次を冪等に行う：
+
+1. DB が Staging のまま残った写真を active へ確定して Ready にする（ファイル欠損はログに残し、調査用にそのまま）
+2. PendingDelete の写真のファイルが active に残っていれば trash へ
+3. DB から参照されない staging ファイルを1時間後に trash へ
+4. trash のファイルを30日後に物理削除（DB の写真メタデータは履歴として残す。DEC-07）
+
+本番では Nginx の `client_max_body_size` を `Storage:MaxUploadBytes` より大きくし（例：`12m`）、写真フォルダーを静的配信の対象にしないこと。
+
 ## 設計書からの補足・決定事項
 
 実装にあたり設計書で未確定だった点を以下のように決めた。
@@ -229,11 +265,14 @@ backend/
 | 予定の月カレンダー | `GET /schedules/calendar`（日別・状態別件数）を追加 |
 | 異常一覧の対象 | 実施中の下書きは含めず、Completed / Returned / Approved の現在の結果で判定 |
 | 点検開始の expectedRevision | NotStarted / Returned からの開始では必須、実施中の再開では不要 |
-| 完了時の写真 Ready 照合（詳細設計書 6.5 の 5） | 写真 API 実装時に追加する |
+| 完了時の写真 Ready 照合（詳細設計書 6.5 の 5） | Staging の写真があれば 409 `photos_not_ready` |
+| 写真の削除 API の Revision | DELETE に本文を付けないため `?expectedRevision=` で受け取る |
+| 写真の二重送信対策 | Idempotency-Key ではなく、同じ項目・同じ SHA-256 の再登録を 409 にする |
+| 写真の形式判定 | 外部ライブラリを使わず、ヘッダー（JPEG SOF / PNG IHDR / WebP VP8・VP8L・VP8X）から形式と寸法を読む |
 | Application 層の EF Core 参照 | `DbSet`・非同期 LINQ のためだけに `Microsoft.EntityFrameworkCore` を参照（Npgsql・Identity は Infrastructure） |
 
 ## 次のステップ（README の推奨順：認証→マスタ→予定→点検→承認→写真→運用）
 
-1. 写真 API（アップロード・取得・削除、ステージング→Ready、Revision 連動、完了時の Ready 照合）
-2. 管理者ダッシュボード集計（DEC-09）・監査ログ検索 API
-3. 運用（バックアップ状態、写真の整理ジョブ、Docker/VPS 配備）
+1. 管理者ダッシュボード集計（DEC-09）・監査ログ検索 API（WEB-ADM-001 / 013）
+2. 運用：バックアップ状態 API（WEB-ADM-014）、DB＋写真のバックアップ/復元スクリプト、Docker イメージと本番 compose・Nginx
+3. フロントエンド（Next.js）

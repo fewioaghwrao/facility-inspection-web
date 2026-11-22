@@ -257,3 +257,36 @@ Content-Type: application/json
 X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
 
 { "expectedRevision": 4, "reason": "吐出圧力の測定条件を確認してください。" }
+
+###############################################################
+# 写真API（担当の Inspector・実施中の点検）
+# REST Client の multipart 送信。画像ファイルのパスは環境に合わせて変更する
+###############################################################
+
+### 写真登録（項目 results[0] に添付）
+# @name photo
+POST {{base}}/api/v1/inspections/{{started.response.body.$.id}}/results/{{started.response.body.$.results[0].id}}/photos
+X-CSRF-TOKEN: {{csrfI.response.body.$.token}}
+Content-Type: multipart/form-data; boundary=FiBoundary
+
+--FiBoundary
+Content-Disposition: form-data; name="expectedRevision"
+
+{{started.response.body.$.revision}}
+--FiBoundary
+Content-Disposition: form-data; name="caption"
+
+外観の様子
+--FiBoundary
+Content-Disposition: form-data; name="file"; filename="photo.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photo.jpg
+--FiBoundary--
+
+### 写真取得
+GET {{base}}{{photo.response.body.$.contentUrl}}
+
+### 写真削除
+DELETE {{base}}/api/v1/photos/{{photo.response.body.$.photoId}}?expectedRevision={{photo.response.body.$.revision}}
+X-CSRF-TOKEN: {{csrfI.response.body.$.token}}

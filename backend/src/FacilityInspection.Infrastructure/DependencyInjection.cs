@@ -3,6 +3,9 @@ using FacilityInspection.Infrastructure.Identity;
 using FacilityInspection.Infrastructure.Observability;
 using FacilityInspection.Infrastructure.Persistence;
 using FacilityInspection.Infrastructure.Seed;
+using FacilityInspection.Infrastructure.Storage;
+using FacilityInspection.Application.Photos;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -45,6 +48,29 @@ public static class DependencyInjection
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IOperatorReadService, OperatorReadService>();
         services.AddScoped<DemoDataSeeder>();
+
+        // ---- 写真ストレージ（詳細設計書 9章）----
+        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
+        services.AddSingleton(sp =>
+        {
+            var o = sp.GetRequiredService<IOptions<StorageOptions>>().Value;
+            var root = Path.IsPathRooted(o.RootPath) ? o.RootPath : Path.Combine(environment.ContentRootPath, o.RootPath);
+            return new LocalPhotoStore(root, sp.GetRequiredService<TimeProvider>());
+        });
+        services.AddSingleton<IPhotoStore>(sp => sp.GetRequiredService<LocalPhotoStore>());
+        services.AddSingleton(sp =>
+        {
+            var o = sp.GetRequiredService<IOptions<StorageOptions>>().Value;
+            return new PhotoPolicy
+            {
+                MaxUploadBytes = o.MaxUploadBytes,
+                MaxPixels = o.MaxPixels,
+                MaxDimension = o.MaxDimension,
+                MaxPhotosPerResult = o.MaxPhotosPerResult,
+            };
+        });
+        services.AddScoped<PhotoMaintenance>();
+        services.AddHostedService<PhotoReconcileWorker>();
 
         services
             .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>

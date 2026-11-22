@@ -1,5 +1,6 @@
 using FacilityInspection.Application.Abstractions;
 using FacilityInspection.Application.Common;
+using FacilityInspection.Application.Photos;
 using FacilityInspection.Domain.AuditLogs;
 using FacilityInspection.Domain.Inspections;
 using FacilityInspection.Domain.Operators;
@@ -101,6 +102,12 @@ public sealed class InspectionService(
         var template = await db.InspectionTemplates.AsNoTracking().Include(t => t.Items)
             .SingleAsync(t => t.Id == schedule.InspectionTemplateId, ct);
 
+        // 写真がすべて確定（Ready）していること（詳細設計書 6.5 の 5）
+        if (await db.InspectionPhotos.AnyAsync(p => p.InspectionId == inspection.Id && p.StorageState == PhotoStorageState.Staging, ct))
+        {
+            throw new ConflictException(PhotoErrorCodes.PhotosNotReady, "保存処理中の写真があります。しばらく待ってから再度完了してください。");
+        }
+
         var now = clock.UtcNow;
         inspection.Complete(template.Items, now);
         audit.Add(AuditActionType.InspectionComplete, AuditEntityType.Inspection, inspection.Id,
@@ -139,46 +146,14 @@ public sealed class InspectionService(
         return State(inspection, now);
     }
 
-    /// <summary>
-    /// 担当本人の点検を読み込む（AssignedInspection ポリシー：基本設計書 5.2）。
-    /// 担当外・取消済み予定は存在を秘匿して 404。
-    /// </summary>
-    private async Task<Inspection> LoadOwnAsync(Guid inspectionId, CancellationToken ct)
-    {
-        var operatorId = RequireInspector();
-        var owned = await (
-            from i in db.Inspections.AsNoTracking()
-            join s in db.InspectionSchedules.AsNoTracking() on i.InspectionScheduleId equals s.Id
-            where i.Id == inspectionId && s.AssignedOperatorId == operatorId && !s.IsCancelled
-            select i.Id).AnyAsync(ct);
-        if (!owned)
-        {
-            throw new NotFoundException("点検");
-        }
-
-        var inspection = await db.Inspections.Include(i => i.Results).SingleAsync(i => i.Id == inspectionId, ct);
-        if (inspection.PerformedByOperatorId is { } performer && performer != operatorId)
-        {
-            throw new NotFoundException("点検");
-        }
-
-        return inspection;
-    }
+    private Task<Inspection> LoadOwnAsync(Guid inspectionId, CancellationToken ct)
+        => InspectionAccess.LoadOwnForUpdateAsync(db, inspectionId, RequireInspector(), ct);
 
     private async Task<Inspection> LoadForReviewAsync(Guid inspectionId, CancellationToken ct)
         => await db.Inspections.Include(i => i.Results).SingleOrDefaultAsync(i => i.Id == inspectionId, ct)
             ?? throw new NotFoundException("点検");
 
-    /// <summary>開始・下書き・完了は割当本人（Inspector）のみ。Manager の代理実施は初期対象外（要件定義書 7章）。</summary>
-    private Guid RequireInspector()
-    {
-        if (!currentUser.IsInRole(RoleNames.Inspector) || currentUser.OperatorId is not { } operatorId)
-        {
-            throw new ForbiddenException();
-        }
-
-        return operatorId;
-    }
+    private Guid RequireInspector() => InspectionAccess.RequireInspector(currentUser);
 
     private static InspectionStateResponse State(Inspection i, DateTimeOffset now) => new(i.Id, i.Status, i.Revision, now);
 }

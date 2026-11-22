@@ -42,8 +42,11 @@ public sealed class ConflictException : ApplicationExceptionBase
 /// <summary>422。フィールド単位のエラーを持てる。</summary>
 public sealed class RequestValidationException : ApplicationExceptionBase
 {
-    public RequestValidationException(string message, IReadOnlyDictionary<string, string[]>? errors = null)
-        : base(ErrorCodes.ValidationFailed, message)
+    public RequestValidationException(
+        string message,
+        IReadOnlyDictionary<string, string[]>? errors = null,
+        string code = ErrorCodes.ValidationFailed)
+        : base(code, message)
     {
         Errors = errors ?? new Dictionary<string, string[]>();
     }
@@ -67,4 +70,13 @@ public static class ErrorCodes
     public const string RateLimited = "rate_limited";
     public const string CsrfInvalid = "csrf_invalid";
     public const string InternalError = "internal_error";
+}
+
+/// <summary>413（写真のサイズ超過など）。</summary>
+public sealed class PayloadTooLargeException : ApplicationExceptionBase
+{
+    public PayloadTooLargeException(string message)
+        : base(ErrorCodes.PhotoTooLarge, message)
+    {
+    }
 }

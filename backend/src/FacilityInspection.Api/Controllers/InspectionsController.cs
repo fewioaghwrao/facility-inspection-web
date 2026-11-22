@@ -1,6 +1,8 @@
 using FacilityInspection.Api.Security;
 using FacilityInspection.Application.Common;
+using System.ComponentModel.DataAnnotations;
 using FacilityInspection.Application.Inspections;
+using FacilityInspection.Application.Photos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,8 +16,11 @@ namespace FacilityInspection.Api.Controllers;
 [Route("api/v1/inspections")]
 [Authorize]
 [Produces("application/json")]
-public sealed class InspectionsController(InspectionService commands, InspectionQueryService queries) : ControllerBase
+public sealed class InspectionsController(InspectionService commands, InspectionQueryService queries, PhotoService photos) : ControllerBase
 {
+    /// <summary>multipart 全体の上限。1枚の上限（Storage:MaxUploadBytes、既定10MB）はサービス側で検査する。</summary>
+    private const long MaxPhotoRequestBytes = 32L * 1024 * 1024;
+
     /// <summary>
     /// 点検一覧（Manager：全件 / Inspector：自分の担当のみ）。status・from・to・factorySiteId・equipmentId・assignedOperatorId（Manager のみ）。
     /// 既定 pageSize=5。sort: dateDesc（既定）/ dateAsc / completedAsc / equipment
@@ -68,4 +73,40 @@ public sealed class InspectionsController(InspectionService commands, Inspection
     [Authorize(Policy = AuthorizationPolicies.MaintenanceManagerOnly)]
     public Task<InspectionStateResponse> Return(Guid id, ReturnInspectionRequest request, CancellationToken ct)
         => commands.ReturnAsync(id, request, ct);
+
+    /// <summary>
+    /// 項目別の写真登録（multipart/form-data：file・expectedRevision・caption・capturedAtUtc）。
+    /// 割当本人・実施中のみ。JPEG / PNG / WebP を実体で判定し、点検の Revision を進める。
+    /// </summary>
+    [HttpPost("{id:guid}/results/{resultId:guid}/photos")]
+    [Authorize(Policy = AuthorizationPolicies.InspectorOnly)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxPhotoRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxPhotoRequestBytes)]
+    [ProducesResponseType<PhotoUploadedResponse>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<PhotoUploadedResponse>> UploadPhoto(Guid id, Guid resultId, [FromForm] PhotoUploadForm form, CancellationToken ct)
+    {
+        await using var stream = form.File!.OpenReadStream();
+        var uploaded = await photos.UploadAsync(
+            id,
+            resultId,
+            new PhotoUploadCommand(form.ExpectedRevision!.Value, stream, form.File.FileName, form.Caption, form.CapturedAtUtc),
+            ct);
+        return Created(uploaded.ContentUrl, uploaded);
+    }
+}
+
+/// <summary>写真アップロードのフォーム。</summary>
+public sealed class PhotoUploadForm
+{
+    [Required]
+    public IFormFile? File { get; set; }
+
+    [Required]
+    public long? ExpectedRevision { get; set; }
+
+    [StringLength(200)]
+    public string? Caption { get; set; }
+
+    public DateTimeOffset? CapturedAtUtc { get; set; }
 }

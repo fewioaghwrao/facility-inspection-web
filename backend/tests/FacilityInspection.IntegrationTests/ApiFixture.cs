@@ -21,6 +21,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
     private readonly string _keyDir = Path.Combine(Path.GetTempPath(), "fi-it-keys-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>写真ストレージのルート（staging / active / trash）。</summary>
+    public string PhotoRoot { get; } = Path.Combine(Path.GetTempPath(), "fi-it-photos-" + Guid.NewGuid().ToString("N"));
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public async Task InitializeAsync()
@@ -36,6 +39,10 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("Authentication:RequireSecureCookie", "false");
             b.UseSetting("RateLimiting:LoginPermitPerMinute", "1000");
             b.UseSetting("DataProtection:KeyRingPath", _keyDir);
+            b.UseSetting("Storage:RootPath", PhotoRoot);
+            // 整理ジョブはテストから直接呼ぶ
+            b.UseSetting("Storage:ReconcileEnabled", "false");
+            b.UseSetting("Storage:StagingGraceMinutes", "0");
         });
 
         await using var scope = Factory.Services.CreateAsyncScope();
@@ -47,12 +54,18 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await _db.DisposeAsync();
-        try
+        foreach (var dir in new[] { _keyDir, PhotoRoot })
         {
-            Directory.Delete(_keyDir, recursive: true);
-        }
-        catch (IOException)
-        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

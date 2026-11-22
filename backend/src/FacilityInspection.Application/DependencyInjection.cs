@@ -4,6 +4,7 @@ using FacilityInspection.Application.Masters.FactorySites;
 using FacilityInspection.Application.Masters.Locations;
 using FacilityInspection.Application.Masters.Operators;
 using FacilityInspection.Application.Masters.Templates;
+using FacilityInspection.Application.Photos;
 using FacilityInspection.Application.Schedules;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<ScheduleService>();
         services.AddScoped<InspectionQueryService>();
         services.AddScoped<InspectionService>();
+        services.AddScoped<PhotoService>();
         return services;
     }
 }
