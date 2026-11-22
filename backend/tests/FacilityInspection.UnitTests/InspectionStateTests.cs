@@ -172,4 +172,15 @@ public class InspectionStateTests
     [InlineData(InspectionStatus.Returned, InspectionStatus.Completed, false)]
     public void Transition_table(InspectionStatus from, InspectionStatus to, bool expected)
         => Assert.Equal(expected, InspectionStatusTransitions.CanTransition(from, to));
+
+    [Fact]
+    public void Schedule_change_bumps_revision_only_before_start()
+    {
+        var inspection = new Inspection(TestData.Id(), TestData.Id(), TestData.Now);
+        inspection.MarkScheduleChanged(TestData.Now);
+        Assert.Equal(2, inspection.Revision);
+
+        var (started, _, _) = TestData.StartedInspection();
+        Assert.Throws<InvalidStateTransitionException>(() => started.MarkScheduleChanged(TestData.Now));
+    }
 }

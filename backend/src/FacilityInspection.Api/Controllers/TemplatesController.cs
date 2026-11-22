@@ -3,6 +3,7 @@ using FacilityInspection.Application.Common;
 using FacilityInspection.Application.Masters.Templates;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace FacilityInspection.Api.Controllers;
 
@@ -59,7 +60,7 @@ public sealed class TemplatesController(TemplateService service) : ControllerBas
 
     /// <summary>公開（以後は不変）。activate=true（既定）なら同系列の旧版を無効化してこの版を有効にする。</summary>
     [HttpPost("{id:guid}/publish")]
-    public Task<TemplateDetailDto> Publish(Guid id, [FromBody] PublishTemplateRequest? request, CancellationToken ct)
+    public Task<TemplateDetailDto> Publish(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PublishTemplateRequest? request, CancellationToken ct)
         => service.PublishAsync(id, request ?? new PublishTemplateRequest(), ct);
 
     /// <summary>有効版の切替。</summary>

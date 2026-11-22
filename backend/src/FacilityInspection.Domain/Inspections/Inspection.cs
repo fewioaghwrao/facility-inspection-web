@@ -165,6 +165,16 @@ public sealed class Inspection : EntityBase
         BumpRevision(nowUtc);
     }
 
+    /// <summary>
+    /// 開始前の予定が変更・取消されたことを記録し Revision を進める。
+    /// 同時に点検開始が走った場合は、どちらか一方が楽観的同時実行制御で 409 になる（詳細設計書 6.2 / 8.2）。
+    /// </summary>
+    public void MarkScheduleChanged(DateTimeOffset nowUtc)
+    {
+        EnsureStatus(InspectionStatus.NotStarted, "点検開始後の予定は変更・取消できません。");
+        BumpRevision(nowUtc);
+    }
+
     /// <summary>写真の追加・削除など、点検に付随する変更で Revision を進める。</summary>
     public void TouchForChildChange(DateTimeOffset nowUtc)
     {

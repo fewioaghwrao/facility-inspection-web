@@ -155,6 +155,59 @@ backend/
 | 409 | `invalid_transition` | 廃止済み設備の状態変更 |
 | 422 | `validation_failed` | 入力値不正（閾値の範囲、非数値項目への閾値、パスワードポリシー、表示順重複など） |
 
+## 予定API
+
+| Method | Path | ロール | 内容 |
+|---|---|---|---|
+| GET | `/api/v1/schedules` | Manager / Inspector（自分の予定のみ） | 一覧。`from`・`to`（YYYY-MM-DD）・`factorySiteId`・`equipmentId`・`assignedOperatorId`（Manager のみ有効）・`status`・`includeCancelled`。sort: `dateAsc`（既定）/ `dateDesc` / `equipment` / `operator` |
+| GET | `/api/v1/schedules/calendar` | 同上 | `from`〜`to`（最大62日）の日別件数（状態別、取消済みは除外） |
+| GET | `/api/v1/schedules/{id}` | 同上 | 担当外の Inspector には 404 |
+| POST | `/api/v1/schedules` | Manager | 作成。**同じ保存処理で `Inspection(NotStarted, revision=1)` も作る** |
+| PUT | `/api/v1/schedules/{id}` | Manager | 開始前（NotStarted）のみ変更可 |
+| POST | `/api/v1/schedules/{id}/cancel` | Manager | 開始前のみ取消可（本文 `{ "reason": "..." }` は任意、監査ログに記録） |
+
+### 予定のルール（要件定義書 5.1 / 詳細設計書 6.1・6.2）
+
+- 予定日は業務日（Asia/Tokyo）で当日以降
+- 設備は `InService` で、その設置場所・工場が有効であること（それ以外は 409 `equipment_not_in_service` / `inactive_reference`）
+- テンプレートは公開済みの有効版で、設備種別が一致すること（無効・未公開は 409 `template_not_active`、種別不一致は 422）
+- 担当者は有効な `Inspector`（それ以外は 422）
+- 同じ設備・同じ日の取消されていない予定は1件だけ。事前チェックに加え、部分UNIQUE `ux_schedules_equipment_date_active` で同時作成も 409 `schedule_duplicate` になる
+- 取消はフラグで記録し、取消後は同じ設備・同日に新しい予定を作れる
+- 変更・取消は点検の Revision を進める。点検開始と同時に走った場合はどちらか一方が 409 になる（開始済みなら 409 `schedule_locked`）
+- 点検実績が欠損した移行データも `inspectionStatus = NotStarted`（`inspectionId = null`）として扱い、`status=NotStarted` の絞り込みに含める
+
+## 点検API
+
+| Method | Path | ロール | 内容 |
+|---|---|---|---|
+| POST | `/api/v1/schedules/{id}/start` | Inspector（割当本人） | 開始・再開。NotStarted / Returned → InProgress（`expectedRevision` 必須）。初回は有効項目の空の結果スナップショット（判定基準含む）を作る。実施中なら変更せず内容を返す |
+| GET | `/api/v1/inspections` | Manager / Inspector（自分の担当のみ） | 点検一覧。`status`・`from`・`to`・`factorySiteId`・`equipmentId`・`assignedOperatorId`（Manager のみ）。既定 `pageSize=5`、sort: `dateDesc`（既定）/ `dateAsc` / `completedAsc` / `equipment` |
+| GET | `/api/v1/inspections/{id}` | 同上（担当外は 404） | 詳細。結果・判定基準・必須設定・写真メタデータ（`contentUrl` のみ、パスは返さない） |
+| PUT | `/api/v1/inspections/{id}/draft` | Inspector（割当本人） | 下書き。**全項目を送る**。必須未入力は可、型の不一致・重複・欠落・余剰は 422 |
+| POST | `/api/v1/inspections/{id}/complete` | Inspector（割当本人） | 完了（承認待ち）。保存済みの結果で必須入力を検証するため、先に下書き保存する |
+| POST | `/api/v1/inspections/{id}/approve` | Manager | Completed → Approved |
+| POST | `/api/v1/inspections/{id}/return` | Manager | Completed → Returned（理由 1～500 文字） |
+| GET | `/api/v1/inspections/not-started` | Manager | 未実施（未取消かつ「実績なし または NotStarted」）。既定 sort `dateAsc` |
+| GET | `/api/v1/inspections/approval-pending` | Manager | 承認待ち（Completed）。既定 sort `completedAsc`（古い順） |
+| GET | `/api/v1/inspections/abnormal` | Manager | 異常（結果単位）。完了以降（Completed / Returned / Approved）の点検が対象 |
+
+### 点検のルール（要件定義書 5.2・5.3 / 詳細設計書 6.3～6.6）
+
+- 更新系はすべて `expectedRevision` を照合し、古ければ 409 `stale_revision`（他端末の値を上書きしない）。成功時は新しい `revision` を返すので、画面は次の更新にそれを使う
+- 状態遷移外の操作は 409 `invalid_transition`（例：承認済みの再承認、完了後の下書き）
+- 異常判定はサーバーで再計算する（false 選択・閾値外。境界値は正常。テキストは自動判定しない）
+- 状態変更・結果・監査ログは1回の保存（同一トランザクション）で記録する。監査には入力値そのものは残さない（項目数・Revision・異常数のみ）
+- 取消済み予定の点検は開始できない（409 `schedule_cancelled`）。開始後の予定は変更・取消できない（409 `schedule_locked`）
+- 同じ点検を別端末が同時に開始した場合も、UNIQUE 制約で二重作成を防ぎ 409 `stale_revision` を返す
+
+### 画面側の手順（点検入力）
+
+1. `POST /schedules/{id}/start` → 返ってきた `results[].templateItemId` と `revision` を保持
+2. 「下書き保存」：全項目を `PUT /inspections/{id}/draft` → 新しい `revision` を保持
+3. 「完了」：未保存の変更があれば先に 2 を実行し、そのレスポンスの `revision` で `POST /complete`
+4. 409 `stale_revision` が返ったら処理を止めて再読込（`GET /inspections/{id}`）
+
 ## 設計書からの補足・決定事項
 
 実装にあたり設計書で未確定だった点を以下のように決めた。
@@ -172,10 +225,15 @@ backend/
 | テンプレートの公開・ドラフト編集/削除 | 設計書 7.2 に無いため追加（`POST /{id}/publish`、`PUT /{id}`、`DELETE /{id}`） |
 | 担当者のパスワード再設定 | `POST /operators/{id}/password` を追加 |
 | マスタの同時更新 | Revision は持たせない（設計書どおり点検のみ）。後勝ち |
+| 予定の変更・取消と点検開始の競合 | 行ロックではなく、予定変更時に点検の Revision を進める楽観的制御で検出 |
+| 予定の月カレンダー | `GET /schedules/calendar`（日別・状態別件数）を追加 |
+| 異常一覧の対象 | 実施中の下書きは含めず、Completed / Returned / Approved の現在の結果で判定 |
+| 点検開始の expectedRevision | NotStarted / Returned からの開始では必須、実施中の再開では不要 |
+| 完了時の写真 Ready 照合（詳細設計書 6.5 の 5） | 写真 API 実装時に追加する |
 | Application 層の EF Core 参照 | `DbSet`・非同期 LINQ のためだけに `Microsoft.EntityFrameworkCore` を参照（Npgsql・Identity は Infrastructure） |
 
 ## 次のステップ（README の推奨順：認証→マスタ→予定→点検→承認→写真→運用）
 
-1. 予定 API（作成時に `Inspection(NotStarted)` を同一トランザクションで生成、重複は 409 `schedule_duplicate`）
-2. 点検 API（開始・下書き・完了・承認・差戻し、Revision 409）
-3. 統合テストに DB-01～DB-10 を追加
+1. 写真 API（アップロード・取得・削除、ステージング→Ready、Revision 連動、完了時の Ready 照合）
+2. 管理者ダッシュボード集計（DEC-09）・監査ログ検索 API
+3. 運用（バックアップ状態、写真の整理ジョブ、Docker/VPS 配備）

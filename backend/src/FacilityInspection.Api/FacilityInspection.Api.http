@@ -125,3 +125,135 @@ Content-Type: application/json
 X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
 
 { "isActive": false }
+
+###############################################################
+# 予定API（作成・変更・取消は MaintenanceManager、参照は Inspector も可＝自分の予定のみ）
+# 上のマスタAPIの equipment / tpl を使う（設備種別が一致すること）。担当者は Inspector を指定
+###############################################################
+
+### 担当者（Inspector）を探す
+# @name insp
+GET {{base}}/api/v1/operators?role=Inspector&q=inspector1
+
+### 予定 作成（同時に NotStarted の点検実績を作る）
+# @name sched
+POST {{base}}/api/v1/schedules
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{
+  "scheduledDate": "2026-12-01",
+  "equipmentId": "{{equipment.response.body.$.id}}",
+  "inspectionTemplateId": "{{tpl.response.body.$.id}}",
+  "assignedOperatorId": "{{insp.response.body.$.items[0].id}}",
+  "notes": "初回点検"
+}
+
+### 同じ設備・同じ日 → 409 schedule_duplicate
+POST {{base}}/api/v1/schedules
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{
+  "scheduledDate": "2026-12-01",
+  "equipmentId": "{{equipment.response.body.$.id}}",
+  "inspectionTemplateId": "{{tpl.response.body.$.id}}",
+  "assignedOperatorId": "{{insp.response.body.$.items[0].id}}"
+}
+
+### 予定 一覧（期間・状態で絞り込み）
+GET {{base}}/api/v1/schedules?from=2026-12-01&to=2026-12-31&status=NotStarted&sort=dateAsc
+
+### 月カレンダー（日別件数）
+GET {{base}}/api/v1/schedules/calendar?from=2026-12-01&to=2026-12-31
+
+### 予定 変更（開始前のみ）
+PUT {{base}}/api/v1/schedules/{{sched.response.body.$.id}}
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{
+  "scheduledDate": "2026-12-02",
+  "equipmentId": "{{equipment.response.body.$.id}}",
+  "inspectionTemplateId": "{{tpl.response.body.$.id}}",
+  "assignedOperatorId": "{{insp.response.body.$.items[0].id}}",
+  "notes": "1日延期"
+}
+
+### 予定 取消（開始前のみ。取消後は同じ設備・同日で再登録できる）
+POST {{base}}/api/v1/schedules/{{sched.response.body.$.id}}/cancel
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "reason": "設備停止のため" }
+
+###############################################################
+# 点検API
+# 開始・下書き・完了は担当の Inspector（例：inspector1）でログインし直して実行する。
+# 承認・差戻し・各一覧は MaintenanceManager。更新系はすべて expectedRevision 必須。
+###############################################################
+
+# @name csrfI
+GET {{base}}/api/v1/auth/csrf
+
+### 自分の予定（今日以降・未実施）
+# @name mySched
+GET {{base}}/api/v1/schedules?status=NotStarted&sort=dateAsc
+
+### 点検開始（NotStarted → InProgress。空の結果スナップショットが作られる）
+# @name started
+POST {{base}}/api/v1/schedules/{{mySched.response.body.$.items[0].id}}/start
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfI.response.body.$.token}}
+
+{ "expectedRevision": {{mySched.response.body.$.items[0].inspectionRevision}} }
+
+### 下書き保存（全項目を送る。デモの AIR-COMPRESSOR-DAILY は 4 項目）
+# @name draft
+PUT {{base}}/api/v1/inspections/{{started.response.body.$.id}}/draft
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfI.response.body.$.token}}
+
+{
+  "expectedRevision": {{started.response.body.$.revision}},
+  "items": [
+    { "templateItemId": "{{started.response.body.$.results[0].templateItemId}}", "checkValue": true },
+    { "templateItemId": "{{started.response.body.$.results[1].templateItemId}}", "numericValue": 0.72 },
+    { "templateItemId": "{{started.response.body.$.results[2].templateItemId}}", "checkValue": true },
+    { "templateItemId": "{{started.response.body.$.results[3].templateItemId}}", "textValue": "特になし" }
+  ]
+}
+
+### 完了（保存済みの結果で検証）
+POST {{base}}/api/v1/inspections/{{started.response.body.$.id}}/complete
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfI.response.body.$.token}}
+
+{ "expectedRevision": {{draft.response.body.$.revision}} }
+
+### 点検詳細
+GET {{base}}/api/v1/inspections/{{started.response.body.$.id}}
+
+### --- ここから管理者でログインし直す ---
+### 承認待ち
+GET {{base}}/api/v1/inspections/approval-pending
+
+### 未実施
+GET {{base}}/api/v1/inspections/not-started?from=2026-11-01
+
+### 異常（結果単位）
+GET {{base}}/api/v1/inspections/abnormal
+
+### 承認（revision は承認待ち一覧の値）
+POST {{base}}/api/v1/inspections/{{started.response.body.$.id}}/approve
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "expectedRevision": 4 }
+
+### 差戻し
+POST {{base}}/api/v1/inspections/{{started.response.body.$.id}}/return
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfM.response.body.$.token}}
+
+{ "expectedRevision": 4, "reason": "吐出圧力の測定条件を確認してください。" }

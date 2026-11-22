@@ -53,6 +53,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         {
             DbErrorKind.UniqueViolation when constraint == "ux_schedules_equipment_date_active"
                 => (409, ErrorCodes.ScheduleDuplicate, "同じ設備・同じ日の予定が既に登録されています。", null),
+            // 同じ点検を別端末が同時に開始した（実績・結果の二重作成を UNIQUE が防いだ）
+            DbErrorKind.UniqueViolation when constraint is "ux_inspections_schedule" or "ux_results_inspection_item"
+                => (409, ErrorCodes.StaleRevision, "他の端末で更新されています。再読込してください。", null),
             DbErrorKind.UniqueViolation => (409, ErrorCodes.UniqueViolation, "同じ値が既に登録されています。", null),
             DbErrorKind.ForeignKeyViolation => (422, ErrorCodes.ReferenceInvalid, "参照先のデータが存在しないか、参照中のため変更できません。", null),
             DbErrorKind.CheckViolation => (422, ErrorCodes.ValidationFailed, "入力値が制約を満たしていません。", null),

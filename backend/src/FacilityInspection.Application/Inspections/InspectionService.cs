@@ -1,0 +1,184 @@
+using FacilityInspection.Application.Abstractions;
+using FacilityInspection.Application.Common;
+using FacilityInspection.Domain.AuditLogs;
+using FacilityInspection.Domain.Inspections;
+using FacilityInspection.Domain.Operators;
+using Microsoft.EntityFrameworkCore;
+
+namespace FacilityInspection.Application.Inspections;
+
+/// <summary>
+/// 点検の状態を変えるユースケース（詳細設計書 6.3～6.6）。
+/// すべて「認可 → Revision 照合 → ドメイン操作 → 監査ログ → 1回の SaveChanges」で、状態遷移・データ・監査を同一トランザクションに保つ。
+/// 同時更新は Inspection.Revision（ConcurrencyToken）で検出し 409 stale_revision になる。
+/// </summary>
+public sealed class InspectionService(
+    IAppDbContext db,
+    InspectionQueryService queries,
+    IClock clock,
+    ICurrentUser currentUser,
+    IAuditWriter audit)
+{
+    /// <summary>開始・再開（POST /schedules/{scheduleId}/start）。割当本人のみ。</summary>
+    public async Task<InspectionDetailDto> StartAsync(Guid scheduleId, StartInspectionRequest request, CancellationToken ct)
+    {
+        var operatorId = RequireInspector();
+        var schedule = await db.InspectionSchedules.AsNoTracking().SingleOrDefaultAsync(s => s.Id == scheduleId, ct);
+        if (schedule is null || schedule.AssignedOperatorId != operatorId)
+        {
+            throw new NotFoundException("点検予定");
+        }
+
+        if (schedule.IsCancelled)
+        {
+            throw new ConflictException(InspectionErrorCodes.ScheduleCancelled, "取消済みの予定は開始できません。");
+        }
+
+        var inspection = await db.Inspections.Include(i => i.Results).SingleOrDefaultAsync(i => i.InspectionScheduleId == scheduleId, ct);
+        var now = clock.UtcNow;
+        if (inspection is null)
+        {
+            // 移行データで実績が欠損している場合のみ。同時開始は ux_inspections_schedule で1件に制限される
+            inspection = new Inspection(Guid.CreateVersion7(), scheduleId, now);
+            db.Inspections.Add(inspection);
+        }
+        else if (inspection.Status is InspectionStatus.NotStarted or InspectionStatus.Returned)
+        {
+            if (request.ExpectedRevision is not { } expected)
+            {
+                throw new RequestValidationException(
+                    "expectedRevision を指定してください。",
+                    new Dictionary<string, string[]> { ["expectedRevision"] = ["開始時は必須です。"] });
+            }
+
+            inspection.EnsureRevision(expected);
+        }
+
+        var wasReturned = inspection.Status == InspectionStatus.Returned;
+        var template = await db.InspectionTemplates.AsNoTracking().Include(t => t.Items)
+            .SingleAsync(t => t.Id == schedule.InspectionTemplateId, ct);
+
+        // InProgress（同じ実施者）の場合は変更なしで現在の内容を返す（再開）
+        if (inspection.StartOrResume(operatorId, template.Items, Guid.CreateVersion7, now))
+        {
+            audit.Add(
+                wasReturned ? AuditActionType.InspectionResume : AuditActionType.InspectionStart,
+                AuditEntityType.Inspection,
+                inspection.Id,
+                after: new { inspection.Status, inspection.Revision, ResultCount = inspection.Results.Count });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await queries.GetDetailAsync(inspection.Id, ct);
+    }
+
+    /// <summary>下書き保存（PUT /inspections/{id}/draft）。必須未入力でも保存できる。</summary>
+    public async Task<InspectionStateResponse> SaveDraftAsync(Guid inspectionId, SaveDraftRequest request, CancellationToken ct)
+    {
+        var inspection = await LoadOwnAsync(inspectionId, ct);
+        inspection.EnsureRevision(request.ExpectedRevision);
+
+        var now = clock.UtcNow;
+        var inputs = (request.Items ?? [])
+            .Select(i => new ResultInput(i.TemplateItemId, i.CheckValue, i.NumericValue, i.TextValue, i.Comment))
+            .ToList();
+        inspection.SaveDraft(inputs, now);
+
+        // 入力値そのものは監査に残さない（項目数と Revision のみ：詳細設計書 12章）
+        audit.Add(AuditActionType.DraftSave, AuditEntityType.Inspection, inspection.Id,
+            after: new { inspection.Revision, ItemCount = inputs.Count, inspection.AbnormalCount });
+        await db.SaveChangesAsync(ct);
+        return State(inspection, now);
+    }
+
+    /// <summary>完了（POST /inspections/{id}/complete）。保存済みの結果で必須入力・項目の一致を検証する。</summary>
+    public async Task<InspectionStateResponse> CompleteAsync(Guid inspectionId, RevisionRequest request, CancellationToken ct)
+    {
+        var inspection = await LoadOwnAsync(inspectionId, ct);
+        inspection.EnsureRevision(request.ExpectedRevision);
+
+        var schedule = await db.InspectionSchedules.AsNoTracking().SingleAsync(s => s.Id == inspection.InspectionScheduleId, ct);
+        var template = await db.InspectionTemplates.AsNoTracking().Include(t => t.Items)
+            .SingleAsync(t => t.Id == schedule.InspectionTemplateId, ct);
+
+        var now = clock.UtcNow;
+        inspection.Complete(template.Items, now);
+        audit.Add(AuditActionType.InspectionComplete, AuditEntityType.Inspection, inspection.Id,
+            after: new { inspection.Status, inspection.Revision, ResultCount = inspection.Results.Count, inspection.AbnormalCount });
+        await db.SaveChangesAsync(ct);
+        return State(inspection, now);
+    }
+
+    /// <summary>承認（POST /inspections/{id}/approve）。Manager のみ、Completed → Approved。</summary>
+    public async Task<InspectionStateResponse> ApproveAsync(Guid inspectionId, RevisionRequest request, CancellationToken ct)
+    {
+        currentUser.EnsureManager();
+        var inspection = await LoadForReviewAsync(inspectionId, ct);
+        inspection.EnsureRevision(request.ExpectedRevision);
+
+        var now = clock.UtcNow;
+        inspection.Approve(now);
+        audit.Add(AuditActionType.Approve, AuditEntityType.Inspection, inspection.Id,
+            new { Status = InspectionStatus.Completed }, new { inspection.Status, inspection.Revision });
+        await db.SaveChangesAsync(ct);
+        return State(inspection, now);
+    }
+
+    /// <summary>差戻し（POST /inspections/{id}/return）。Manager のみ、理由は1～500文字。</summary>
+    public async Task<InspectionStateResponse> ReturnAsync(Guid inspectionId, ReturnInspectionRequest request, CancellationToken ct)
+    {
+        currentUser.EnsureManager();
+        var inspection = await LoadForReviewAsync(inspectionId, ct);
+        inspection.EnsureRevision(request.ExpectedRevision);
+
+        var now = clock.UtcNow;
+        inspection.Return(request.Reason, now);
+        audit.Add(AuditActionType.ReturnForCorrection, AuditEntityType.Inspection, inspection.Id,
+            new { Status = InspectionStatus.Completed }, new { inspection.Status, inspection.Revision }, reason: inspection.ReturnReason);
+        await db.SaveChangesAsync(ct);
+        return State(inspection, now);
+    }
+
+    /// <summary>
+    /// 担当本人の点検を読み込む（AssignedInspection ポリシー：基本設計書 5.2）。
+    /// 担当外・取消済み予定は存在を秘匿して 404。
+    /// </summary>
+    private async Task<Inspection> LoadOwnAsync(Guid inspectionId, CancellationToken ct)
+    {
+        var operatorId = RequireInspector();
+        var owned = await (
+            from i in db.Inspections.AsNoTracking()
+            join s in db.InspectionSchedules.AsNoTracking() on i.InspectionScheduleId equals s.Id
+            where i.Id == inspectionId && s.AssignedOperatorId == operatorId && !s.IsCancelled
+            select i.Id).AnyAsync(ct);
+        if (!owned)
+        {
+            throw new NotFoundException("点検");
+        }
+
+        var inspection = await db.Inspections.Include(i => i.Results).SingleAsync(i => i.Id == inspectionId, ct);
+        if (inspection.PerformedByOperatorId is { } performer && performer != operatorId)
+        {
+            throw new NotFoundException("点検");
+        }
+
+        return inspection;
+    }
+
+    private async Task<Inspection> LoadForReviewAsync(Guid inspectionId, CancellationToken ct)
+        => await db.Inspections.Include(i => i.Results).SingleOrDefaultAsync(i => i.Id == inspectionId, ct)
+            ?? throw new NotFoundException("点検");
+
+    /// <summary>開始・下書き・完了は割当本人（Inspector）のみ。Manager の代理実施は初期対象外（要件定義書 7章）。</summary>
+    private Guid RequireInspector()
+    {
+        if (!currentUser.IsInRole(RoleNames.Inspector) || currentUser.OperatorId is not { } operatorId)
+        {
+            throw new ForbiddenException();
+        }
+
+        return operatorId;
+    }
+
+    private static InspectionStateResponse State(Inspection i, DateTimeOffset now) => new(i.Id, i.Status, i.Revision, now);
+}
