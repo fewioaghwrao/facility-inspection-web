@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+/*
+ * Facility Inspection Web のデザイントークン
+ * - 地色は亜鉛めっき鋼板のような冷たい灰（steel）、文字は深い藍鼠（ink）
+ * - 意味のある色は JIS 安全色（赤＝異常・停止、黄＝注意・実施中、緑＝安全・承認）と配管識別色だけに使う
+ * - 書体は現場の小さな画面でも読み違えにくい UD 書体（BIZ UDPGothic）
+ */
+@theme {
+  --font-sans: "BIZ UDPGothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+
+  --color-steel: #eef1f4;
+  --color-steel-deep: #dfe4ea;
+  --color-surface: #ffffff;
+  --color-ink: #1d2935;
+  --color-ink-muted: #556372;
+  --color-line: #c6ced7;
+  --color-line-strong: #8f9ba8;
+  --color-primary: #255d9f;
+  --color-primary-deep: #1b4678;
+  --color-danger: #be1e2d;
+  --color-danger-soft: #fbe9ea;
+  --color-caution: #f0b800;
+  --color-caution-soft: #fff6d6;
+  --color-safe: #1f7a52;
+  --color-safe-soft: #e3f3ea;
+  --color-sidebar: #22313f;
+}
+
+:root {
+  --band-air: #dde3e9;
+  --band-water: #2f6db5;
+  --band-vent: #b9c8d6;
+  --band-dust: #b9a385;
+  --band-other: #8c7f9e;
+  color-scheme: light;
+}
+
+html {
+  background: var(--color-steel);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  /* ---- ボタン：現場で手袋でも押せる最小 44px ---- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--color-steel);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-primary-deep);
+  }
+  .btn-danger {
+    color: var(--color-danger);
+    border-color: var(--color-danger);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--color-danger-soft);
+  }
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  /* ---- 入力 ---- */
+  .field {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 6px;
+    background: var(--color-surface);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-danger);
+    box-shadow: inset 0 0 0 1px var(--color-danger);
+  }
+  .label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-weight: 700;
+    font-size: 0.875rem;
+  }
+
+  /* ---- 面：階層ごとに角丸を変える（面＝10px、操作部品＝6px） ---- */
+  .panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+  }
+
+  /* ---- 状態チップ（記号＋文言で、色だけに頼らない） ---- */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.05rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .status-not-started {
+    color: var(--color-ink-muted);
+    background: var(--color-surface);
+  }
+  .status-in-progress {
+    color: #6b5200;
+    background: var(--color-caution-soft);
+  }
+  .status-completed {
+    color: var(--color-primary-deep);
+    background: #e6eef8;
+  }
+  .status-returned {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+  }
+  .status-approved {
+    color: var(--color-safe);
+    background: var(--color-safe-soft);
+  }
+
+  /* ---- 点検札：配管識別色の帯＋吊り下げ穴 ---- */
+  .tag {
+    position: relative;
+    display: grid;
+    grid-template-columns: 10px 1fr;
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .tag-band {
+    background: var(--band);
+    border-right: 1px solid var(--color-line);
+  }
+  .tag-hole {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--color-line-strong);
+    background: var(--color-steel);
+  }
+}
