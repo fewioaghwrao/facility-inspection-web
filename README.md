@@ -14,18 +14,47 @@
 - [`docs/design/FacilityInspection_基本設計書.md`](docs/design/FacilityInspection_基本設計書.md) — システム・レイヤ構成、画面と導線、ER図、認証、DB/VPS運用、開発戦略
 - [`docs/design/FacilityInspection_詳細設計書.md`](docs/design/FacilityInspection_詳細設計書.md) — 11業務テーブル＋Identity、物理型、制約、API、Use Case、写真・Revision、試験項目
 
-## ローカル開発（バックエンド）
+## ローカル開発
+
+### バックエンド
 
 ローカルのPostgreSQL（Docker）とAPIの起動手順は [`backend/README.md`](backend/README.md) を参照。
 
 ```powershell
 cd backend
 ./scripts/db-up.ps1                          # PostgreSQL 16（localhost:15432）
-./scripts/db-add-migration.ps1 InitialCreate # 初回のみ
 ./scripts/db-update.ps1
 ./scripts/seed-demo.ps1
-dotnet run --project src/FacilityInspection.Api --launch-profile http
+dotnet run --project src/FacilityInspection.Api --launch-profile http   # http://localhost:5080
 ```
+
+### フロントエンド
+
+手順は [`frontend/README.md`](frontend/README.md) を参照。
+
+```powershell
+cd frontend
+Copy-Item .env.example .env.local
+npm install
+npm run dev                                  # http://localhost:3000（/api/v1 はバックエンドへ中継）
+```
+
+### テスト用ログイン（ローカル専用）
+
+`backend/scripts/seed-demo.ps1` で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:Password`。本番では `DemoSeed:Enabled=false` のため投入されない。
+
+| ログインID | パスワード | ロール | ログイン後の画面 |
+|---|---|---|---|
+| `admin` | `demo-pass-2026` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
+| `inspector1` | `demo-pass-2026` | 点検担当者（Inspector） | 点検予定 `/member` |
+| `inspector2` | `demo-pass-2026` | 点検担当者（Inspector） | 点検予定 `/member` |
+
+ローカル DB（Docker）に A5:SQL Mk-2 などで接続する場合：Host `localhost` / Port `15432` / Database `facility_inspection_db`
+
+| ユーザー | パスワード | 用途 |
+|---|---|---|
+| `facility_app` | `app_local_only` | 参照・データ確認（アプリと同じ権限。DDL 不可） |
+| `postgres` | `postgres_local_only` | 管理者（テーブル構造の確認など） |
 
 ## 重要な設計決定
 

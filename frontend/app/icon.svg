@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="設備点検">
+  <!-- 点検札（配管識別色の帯＋吊り下げ穴）に合格のチェック -->
+  <defs>
+    <clipPath id="tag">
+      <rect x="15" y="10" width="34" height="46" rx="6" />
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#22313f" />
+  <g clip-path="url(#tag)">
+    <rect x="15" y="10" width="34" height="46" fill="#ffffff" />
+    <rect x="15" y="10" width="9" height="46" fill="#2f6db5" />
+  </g>
+  <circle cx="40" cy="19" r="3.5" fill="#22313f" />
+  <polyline points="29,36 35,42 45,29" fill="none" stroke="#1f7a52" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
