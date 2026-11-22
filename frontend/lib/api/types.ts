@@ -235,3 +235,172 @@ export interface Problem {
   traceId?: string;
   errors?: Record<string, string[]>;
 }
+
+// ---- マスタ ----
+export type EquipmentStatus = "InService" | "UnderMaintenance" | "Suspended" | "Retired";
+
+export interface FactorySite {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString | null;
+}
+
+export interface Location {
+  id: string;
+  factorySiteId: string;
+  factorySiteCode: string;
+  factorySiteName: string;
+  code: string;
+  name: string;
+  floor: string | null;
+  description: string | null;
+  isActive: boolean;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString | null;
+}
+
+export interface Equipment {
+  id: string;
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  factorySiteId: string;
+  factorySiteCode: string;
+  factorySiteName: string;
+  equipmentCode: string;
+  name: string;
+  equipmentType: EquipmentType;
+  manufacturer: string | null;
+  modelNumber: string | null;
+  serialNumber: string | null;
+  installedOn: DateString | null;
+  status: EquipmentStatus;
+  notes: string | null;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString | null;
+}
+
+export interface TemplateSummary {
+  id: string;
+  templateCode: string;
+  name: string;
+  equipmentType: EquipmentType;
+  version: number;
+  isActive: boolean;
+  isPublished: boolean;
+  publishedAtUtc: UtcString | null;
+  itemCount: number;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString | null;
+}
+
+export interface TemplateItem {
+  id: string;
+  itemName: string;
+  inputType: InputType;
+  unit: string | null;
+  minimumValue: number | null;
+  maximumValue: number | null;
+  displayOrder: number;
+  isRequired: boolean;
+  isActive: boolean;
+  description: string | null;
+}
+
+export interface TemplateDetail extends Omit<TemplateSummary, "itemCount"> {
+  items: TemplateItem[];
+}
+
+export type TemplateItemInput = Omit<TemplateItem, "id">;
+
+export interface Operator {
+  id: string;
+  loginId: string;
+  displayName: string;
+  role: Role | null;
+  isActive: boolean;
+  isLockedOut: boolean;
+  lastLoginAtUtc: UtcString | null;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString | null;
+}
+
+// ---- 監査・運用 ----
+export type AuditActionType =
+  | "Create"
+  | "Update"
+  | "Delete"
+  | "Cancel"
+  | "InspectionStart"
+  | "InspectionComplete"
+  | "DraftSave"
+  | "PhotoAdded"
+  | "PhotoDeleted"
+  | "InspectionResume"
+  | "Approve"
+  | "ReturnForCorrection"
+  | "Login"
+  | "Logout"
+  | "LoginFailed"
+  | "Backup"
+  | "Restore";
+
+export type AuditEntityType =
+  | "Inspection"
+  | "InspectionSchedule"
+  | "Equipment"
+  | "InspectionTemplate"
+  | "Operator"
+  | "InspectionPhoto"
+  | "FactorySite"
+  | "Location"
+  | "Database"
+  | "System";
+
+export interface AuditLog {
+  id: string;
+  occurredAtUtc: UtcString;
+  operatorId: string | null;
+  operatorName: string | null;
+  actionType: AuditActionType;
+  entityType: AuditEntityType;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+  reason: string | null;
+  succeeded: boolean;
+  correlationId: string | null;
+}
+
+export type BackupHealth = "Ok" | "Stale" | "Failed" | "None";
+
+export interface BackupManifest {
+  backupSetId: string;
+  startedAtUtc: UtcString;
+  finishedAtUtc: UtcString | null;
+  succeeded: boolean;
+  databaseFile: string | null;
+  databaseBytes: number | null;
+  databaseSha256: string | null;
+  photoCount: number | null;
+  photoBytes: number | null;
+  photoArchiveFile: string | null;
+  photoArchiveBytes: number | null;
+  photoArchiveSha256: string | null;
+  message: string | null;
+}
+
+export interface BackupStatus {
+  status: BackupHealth;
+  lastSuccessAtUtc: UtcString | null;
+  lastAttemptAtUtc: UtcString | null;
+  lastAttemptSucceeded: boolean | null;
+  hoursSinceLastSuccess: number | null;
+  warnAfterHours: number;
+  recent: BackupManifest[];
+  checkedAtUtc: UtcString;
+}
