@@ -341,6 +341,7 @@ export type AuditActionType =
   | "PhotoAdded"
   | "PhotoDeleted"
   | "InspectionResume"
+  | "InspectionStartCancel"
   | "Approve"
   | "ReturnForCorrection"
   | "Login"
@@ -374,33 +375,4 @@ export interface AuditLog {
   reason: string | null;
   succeeded: boolean;
   correlationId: string | null;
-}
-
-export type BackupHealth = "Ok" | "Stale" | "Failed" | "None";
-
-export interface BackupManifest {
-  backupSetId: string;
-  startedAtUtc: UtcString;
-  finishedAtUtc: UtcString | null;
-  succeeded: boolean;
-  databaseFile: string | null;
-  databaseBytes: number | null;
-  databaseSha256: string | null;
-  photoCount: number | null;
-  photoBytes: number | null;
-  photoArchiveFile: string | null;
-  photoArchiveBytes: number | null;
-  photoArchiveSha256: string | null;
-  message: string | null;
-}
-
-export interface BackupStatus {
-  status: BackupHealth;
-  lastSuccessAtUtc: UtcString | null;
-  lastAttemptAtUtc: UtcString | null;
-  lastAttemptSucceeded: boolean | null;
-  hoursSinceLastSuccess: number | null;
-  warnAfterHours: number;
-  recent: BackupManifest[];
-  checkedAtUtc: UtcString;
 }

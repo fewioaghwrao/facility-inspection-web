@@ -73,6 +73,30 @@ public sealed class InspectionService(
         return await queries.GetDetailAsync(inspection.Id, ct);
     }
 
+    /// <summary>
+    /// 開始の取消（POST /inspections/{id}/cancel-start）。割当本人のみ。
+    /// 誤って開始した点検を未実施に戻す。入力・写真がある場合、差戻し後の再開の場合は 409。
+    /// </summary>
+    public async Task<InspectionStateResponse> CancelStartAsync(Guid inspectionId, RevisionRequest request, CancellationToken ct)
+    {
+        var inspection = await LoadOwnAsync(inspectionId, ct);
+        inspection.EnsureRevision(request.ExpectedRevision);
+
+        // 削除待ちを含め写真の記録がある点検は戻さない（写真は結果に紐づくため）
+        if (await db.InspectionPhotos.AnyAsync(p => p.InspectionId == inspection.Id, ct))
+        {
+            throw new ConflictException(ErrorCodes.InvalidTransition, "写真を登録したことがあるため開始を取り消せません。");
+        }
+
+        var now = clock.UtcNow;
+        var removed = inspection.CancelStart(now);
+        db.InspectionResults.RemoveRange(removed);
+        audit.Add(AuditActionType.InspectionStartCancel, AuditEntityType.Inspection, inspection.Id,
+            new { Status = InspectionStatus.InProgress }, new { inspection.Status, inspection.Revision });
+        await db.SaveChangesAsync(ct);
+        return State(inspection, now);
+    }
+
     /// <summary>下書き保存（PUT /inspections/{id}/draft）。必須未入力でも保存できる。</summary>
     public async Task<InspectionStateResponse> SaveDraftAsync(Guid inspectionId, SaveDraftRequest request, CancellationToken ct)
     {

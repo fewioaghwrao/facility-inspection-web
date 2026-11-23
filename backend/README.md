@@ -19,7 +19,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 `backend/` で実行する。
 
 ```powershell
-# 1. PostgreSQL を起動（localhost:15432、初回はロールも作成される）
+# 1. PostgreSQL を起動（127.0.0.1:15432、初回はロールも作成される）
 ./scripts/db-up.ps1
 
 # 2. 初回のみ：初期 Migration を作成（作成されたファイルはコミットする）
@@ -74,7 +74,11 @@ DB を作り直すときは `./scripts/db-reset.ps1`（ボリュームごと削�
 | Migration | `facility_migrator` | `migrator_local_only` | DDL（DB とスキーマの所有者） |
 | 管理 | `postgres` | `postgres_local_only` | スーパーユーザー |
 
-Host `localhost` / Port `15432` / Database `facility_inspection_db`。ポートやパスワードは `deploy/local/.env.example` を `.env` にコピーして変更できる（変更した場合は `appsettings.Development.json` の接続文字列も合わせる）。
+Host `127.0.0.1` / Port `15432` / Database `facility_inspection_db`。ポートやパスワードは `deploy/local/.env.example` を `.env` にコピーして変更できる（変更した場合は `appsettings.Development.json` の接続文字列も合わせる）。
+
+Host は `localhost` ではなく `127.0.0.1` を指定する。DB は `127.0.0.1` だけに公開しているため、`localhost` だと Windows では先に IPv6（`::1`）へ接続を試み、接続のたびに約2秒待ってから IPv4 に切り替わる。
+
+実行される SQL をコンソールで見たいときは、`appsettings.Development.json` の `Microsoft.EntityFrameworkCore.Database.Command` を `Information` にする（既定は `Warning`。大量に出力されて遅くなるため）。
 
 ## 構成
 

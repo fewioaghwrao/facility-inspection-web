@@ -19,7 +19,7 @@ if (Test-Path $envFile) {
 
 function Set-MigratorConnection {
     if (-not $env:FACILITY_MIGRATOR_CONNECTION) {
-        $env:FACILITY_MIGRATOR_CONNECTION = "Host=localhost;Port=$($script:DbPort);Database=facility_inspection_db;Username=facility_migrator;Password=$($script:MigratorPassword)"
+        $env:FACILITY_MIGRATOR_CONNECTION = "Host=127.0.0.1;Port=$($script:DbPort);Database=facility_inspection_db;Username=facility_migrator;Password=$($script:MigratorPassword)"
     }
 }
 

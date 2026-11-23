@@ -10,6 +10,7 @@ import { roleLabels } from "@/lib/labels";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Field, fieldError, FormDialog } from "@/components/FormDialog";
 import { PageHeader } from "@/components/PageHeader";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Pagination } from "@/components/Pagination";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -170,7 +171,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (op: O
       </Field>
       <RoleSelect id="op-c-role" value={form.role} onChange={(role) => setForm({ ...form, role })} />
       <Field id="op-c-pass" label="初期パスワード" required hint={PASSWORD_HINT} error={fieldError(err, "password")}>
-        <input id="op-c-pass" type="text" className="field" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+        <PasswordInput id="op-c-pass" autoComplete="new-password" value={form.password} onChange={(password) => setForm({ ...form, password })} />
       </Field>
     </FormDialog>
   );
@@ -198,7 +199,7 @@ function PasswordDialog({ op, onClose, onDone }: { op: Operator; onClose: () => 
   return (
     <FormDialog open title={`${op.displayName} のパスワード再設定`} submitLabel="再設定する" busy={reset.isPending} error={reset.error} onSubmit={() => reset.mutate()} onClose={onClose}>
       <Field id="op-p-pass" label="新しいパスワード" required hint={`${PASSWORD_HINT} ログイン中の端末は次の確認時にログアウトされ、ロックも解除されます。`} error={fieldError(reset.error, "password")}>
-        <input id="op-p-pass" type="text" className="field" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput id="op-p-pass" autoComplete="new-password" value={password} onChange={setPassword} />
       </Field>
     </FormDialog>
   );

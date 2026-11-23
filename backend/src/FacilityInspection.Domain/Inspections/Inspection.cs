@@ -97,6 +97,33 @@ public sealed class Inspection : EntityBase
     }
 
     /// <summary>
+    /// 開始の取消（誤って開始したとき用）。InProgress → NotStarted に戻し、実施者・開始日時と空の結果スナップショットを外す。
+    /// 初回の開始で、値・コメントが何も保存されていない場合だけ許可する（写真の有無は Application が確認する）。
+    /// </summary>
+    /// <returns>削除する結果（Application が DbContext から削除する）。</returns>
+    public IReadOnlyList<InspectionResult> CancelStart(DateTimeOffset nowUtc)
+    {
+        EnsureStatus(InspectionStatus.InProgress, "実施中の点検のみ開始を取り消せます。");
+        if (CompletedAtUtc is not null)
+        {
+            throw new InvalidStateTransitionException("差戻し後に再開した点検は開始を取り消せません。");
+        }
+
+        if (_results.Any(r => r.HasValue || !string.IsNullOrWhiteSpace(r.Comment)))
+        {
+            throw new InvalidStateTransitionException("入力済みの項目があるため開始を取り消せません。");
+        }
+
+        var removed = _results.ToList();
+        _results.Clear();
+        Status = InspectionStatus.NotStarted;
+        PerformedByOperatorId = null;
+        StartedAtUtc = null;
+        BumpRevision(nowUtc);
+        return removed;
+    }
+
+    /// <summary>
     /// 下書き保存。全項目スナップショット送信が前提で、重複・欠落・余剰は拒否する。必須未入力は許可（詳細設計書 6.4）。
     /// </summary>
     public void SaveDraft(IReadOnlyCollection<ResultInput> inputs, DateTimeOffset nowUtc)

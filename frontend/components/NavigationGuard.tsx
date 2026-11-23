@@ -4,12 +4,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef } fr
 
 /**
  * 未保存変更の警告（WEB-MEM-010）。
- * - 画面内遷移：AppShell のリンク・ログアウトが confirmLeave() を通す
+ * - 画面内遷移：AppShell のリンクが confirmLeave() を通す。ログアウトは確認ダイアログの中で警告する
  * - ブラウザ離脱：beforeunload（文言はブラウザ既定。補助手段として使う：基本設計書 4.3）
  */
 interface GuardApi {
   setDirty(key: string, dirty: boolean): void;
   confirmLeave(): boolean;
+  /** 未保存の入力があるか（ログアウトの確認ダイアログで警告に使う） */
+  hasUnsaved(): boolean;
+  /** 未保存の入力を破棄してよいと確認できたときに呼ぶ */
+  discardUnsaved(): void;
 }
 
 const GuardContext = createContext<GuardApi | null>(null);
@@ -37,7 +41,10 @@ export function NavigationGuardProvider({ children }: { children: React.ReactNod
     return ok;
   }, []);
 
-  const value = useMemo(() => ({ setDirty, confirmLeave }), [setDirty, confirmLeave]);
+  const hasUnsaved = useCallback(() => dirty.current.size > 0, []);
+  const discardUnsaved = useCallback(() => dirty.current.clear(), []);
+
+  const value = useMemo(() => ({ setDirty, confirmLeave, hasUnsaved, discardUnsaved }), [setDirty, confirmLeave, hasUnsaved, discardUnsaved]);
   return <GuardContext.Provider value={value}>{children}</GuardContext.Provider>;
 }
 

@@ -1,7 +1,6 @@
 import type {
   AuditActionType,
   AuditEntityType,
-  BackupHealth,
   EquipmentStatus,
   EquipmentType,
   InputType,
@@ -42,6 +41,7 @@ export const auditActionLabels: Record<AuditActionType, string> = {
   PhotoAdded: "写真追加",
   PhotoDeleted: "写真削除",
   InspectionResume: "点検再開",
+  InspectionStartCancel: "開始取消",
   Approve: "承認",
   ReturnForCorrection: "差戻し",
   Login: "ログイン",
@@ -62,11 +62,4 @@ export const auditEntityLabels: Record<AuditEntityType, string> = {
   Location: "設置場所",
   Database: "データベース",
   System: "システム",
-};
-
-export const backupHealthMeta: Record<BackupHealth, { label: string; mark: string; tone: string; note: string }> = {
-  Ok: { label: "正常", mark: "✓", tone: "status-approved", note: "直近のバックアップは成功しています。" },
-  Stale: { label: "古い", mark: "!", tone: "status-in-progress", note: "最後の成功から時間が経っています。バックアップの実行を確認してください。" },
-  Failed: { label: "失敗", mark: "✕", tone: "status-returned", note: "最新のバックアップが失敗しています。サーバー管理者に連絡してください。" },
-  None: { label: "記録なし", mark: "－", tone: "status-not-started", note: "バックアップの記録がありません。" },
 };

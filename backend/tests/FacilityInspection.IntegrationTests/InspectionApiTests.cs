@@ -132,6 +132,46 @@ public sealed class InspectionApiTests(ApiFixture api)
         Assert.Contains(AuditActionType.Approve, actions);
     }
 
+    [Fact] // 誤って開始した点検の取消
+    public async Task Cancel_start_returns_inspection_to_not_started()
+    {
+        var ctx = await Arrange.CreateAsync(api);
+        var inspector = await api.LoginAsync("inspector2");
+        var started = await ReadAsync<InspectionDetailDto>(
+            await inspector.PostAsync($"/api/v1/schedules/{ctx.Schedule.Id}/start", new { expectedRevision = ctx.Schedule.InspectionRevision }),
+            HttpStatusCode.OK);
+
+        // 古い Revision は 409、管理者は 403
+        await AssertProblemAsync(
+            await inspector.PostAsync($"/api/v1/inspections/{started.Id}/cancel-start", new { expectedRevision = started.Revision - 1 }),
+            HttpStatusCode.Conflict, "stale_revision");
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await ctx.Admin.PostAsync($"/api/v1/inspections/{started.Id}/cancel-start", new { expectedRevision = started.Revision })).StatusCode);
+
+        var cancelled = await ReadAsync<InspectionStateResponse>(
+            await inspector.PostAsync($"/api/v1/inspections/{started.Id}/cancel-start", new { expectedRevision = started.Revision }),
+            HttpStatusCode.OK);
+        Assert.Equal(InspectionStatus.NotStarted, cancelled.Status);
+        var detail = await inspector.GetJsonAsync<InspectionDetailDto>($"/api/v1/inspections/{started.Id}");
+        Assert.Empty(detail.Results);
+        Assert.Null(detail.StartedAtUtc);
+
+        // 再開始でき、入力を保存した後は取り消せない
+        var again = await ReadAsync<InspectionDetailDto>(
+            await inspector.PostAsync($"/api/v1/schedules/{ctx.Schedule.Id}/start", new { expectedRevision = cancelled.Revision }),
+            HttpStatusCode.OK);
+        Assert.Equal(4, again.Results.Count);
+        var saved = await ReadAsync<InspectionStateResponse>(
+            await inspector.PutAsync($"/api/v1/inspections/{again.Id}/draft", Draft(again, again.Revision, appearance: true)), HttpStatusCode.OK);
+        await AssertProblemAsync(
+            await inspector.PostAsync($"/api/v1/inspections/{again.Id}/cancel-start", new { expectedRevision = saved.Revision }),
+            HttpStatusCode.Conflict, "invalid_transition");
+
+        await using var scope = api.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InspectionDbContext>();
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == started.Id && a.ActionType == AuditActionType.InspectionStartCancel));
+    }
+
     [Fact] // AC-04：他人の点検は開始・保存・完了できない／Manager は実施できない
     public async Task Only_the_assigned_inspector_can_work_on_it()
     {

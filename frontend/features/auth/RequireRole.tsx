@@ -11,17 +11,18 @@ import { homePathFor, useAuth } from "./AuthProvider";
  * 未ログイン → ログイン画面へ（戻り先付き）。別ロール → 自分のトップへ。
  */
 export function RequireRole({ role, children }: { role: Role; children: React.ReactNode }) {
-  const { me } = useAuth();
+  const { me, signedOutByUser } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
     if (me === null) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      // 自分でログアウトしたときは戻り先を付けず「ログアウトしました」を出す。セッション切れは元の画面へ戻れるようにする
+      router.replace(signedOutByUser ? "/login?loggedOut=1" : `/login?next=${encodeURIComponent(pathname)}`);
     } else if (me && me.role !== role) {
       router.replace(homePathFor(me.role));
     }
-  }, [me, role, router, pathname]);
+  }, [me, role, router, pathname, signedOutByUser]);
 
   if (!me || me.role !== role) return <LoadingState label="ログイン状態を確認しています" fullScreen />;
   return <>{children}</>;

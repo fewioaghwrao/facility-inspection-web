@@ -57,6 +57,12 @@ public sealed class InspectionsController(InspectionService commands, Inspection
     public Task<InspectionStateResponse> SaveDraft(Guid id, SaveDraftRequest request, CancellationToken ct)
         => commands.SaveDraftAsync(id, request, ct);
 
+    /// <summary>開始の取消（誤って開始したとき）。未入力・写真なし・初回開始の場合だけ未実施に戻す。</summary>
+    [HttpPost("{id:guid}/cancel-start")]
+    [Authorize(Policy = AuthorizationPolicies.InspectorOnly)]
+    public Task<InspectionStateResponse> CancelStart(Guid id, RevisionRequest request, CancellationToken ct)
+        => commands.CancelStartAsync(id, request, ct);
+
     /// <summary>完了（Completed：承認待ち）。保存済みの結果で検証するため、先に下書き保存すること。</summary>
     [HttpPost("{id:guid}/complete")]
     [Authorize(Policy = AuthorizationPolicies.InspectorOnly)]
