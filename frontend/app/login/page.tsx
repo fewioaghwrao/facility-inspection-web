@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { errorMessage } from "@/lib/api/errors";
+import { PasswordInput } from "@/components/PasswordInput";
 import { homePathFor, useAuth } from "@/features/auth/AuthProvider";
 
 function LoginForm() {
@@ -17,6 +18,7 @@ function LoginForm() {
   // 戻り先は自サイト内のパスだけを許可する（オープンリダイレクト対策）
   const next = params.get("next");
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+  const loggedOut = params.get("loggedOut") === "1";
 
   useEffect(() => {
     if (me) router.replace(safeNext ?? homePathFor(me.role));
@@ -37,6 +39,12 @@ function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      {loggedOut && !error && (
+        <p role="status" className="rounded-md border border-safe bg-safe-soft px-3 py-2 text-sm font-bold text-safe">
+          <span aria-hidden>✓ </span>
+          ログアウトしました。
+        </p>
+      )}
       <div>
         <label htmlFor="loginId" className="label">
           ログインID
@@ -56,15 +64,7 @@ function LoginForm() {
         <label htmlFor="password" className="label">
           パスワード
         </label>
-        <input
-          id="password"
-          type="password"
-          className="field"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
+        <PasswordInput id="password" autoComplete="current-password" value={password} onChange={setPassword} required />
       </div>
       {error && (
         <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm font-bold text-danger">

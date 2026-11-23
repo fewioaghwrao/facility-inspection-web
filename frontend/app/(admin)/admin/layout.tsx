@@ -15,7 +15,6 @@ const nav: NavItem[] = [
   { href: "/admin/templates", label: "点検票" },
   { href: "/admin/operators", label: "担当者" },
   { href: "/admin/audit-logs", label: "操作履歴" },
-  { href: "/admin/operations/backups", label: "バックアップ状態" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

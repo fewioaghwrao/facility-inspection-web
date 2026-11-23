@@ -1,6 +1,6 @@
-# Facility Inspection Web — 設計ドキュメント（v0.1）
+# Facility Inspection Web — 設計ドキュメント（v0.2）
 
-作成日：2026-11-21
+作成日：2026-11-21（v0.2 更新：2026-11-24）
 
 ## 位置付け
 
@@ -22,7 +22,7 @@
 
 ```powershell
 cd backend
-./scripts/db-up.ps1                          # PostgreSQL 16（localhost:15432）
+./scripts/db-up.ps1                          # PostgreSQL 16（127.0.0.1:15432）
 ./scripts/db-update.ps1
 ./scripts/seed-demo.ps1
 dotnet run --project src/FacilityInspection.Api --launch-profile http   # http://localhost:5080
@@ -39,6 +39,8 @@ npm install
 npm run dev                                  # http://localhost:3000（/api/v1 はバックエンドへ中継）
 ```
 
+`npm run dev` は各画面を**最初に開いたときにその場でコンパイル**するため、初回だけ数秒かかる（2回目以降は速い）。本番に近い速さを確かめるときは `npm run build` のあと `npm start` で起動する。
+
 ### テスト用ログイン（ローカル専用）
 
 `backend/scripts/seed-demo.ps1` で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:Password`。本番では `DemoSeed:Enabled=false` のため投入されない。
@@ -49,7 +51,7 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 | `inspector1` | `demo-pass-2026` | 点検担当者（Inspector） | 点検予定 `/member` |
 | `inspector2` | `demo-pass-2026` | 点検担当者（Inspector） | 点検予定 `/member` |
 
-ローカル DB（Docker）に A5:SQL Mk-2 などで接続する場合：Host `localhost` / Port `15432` / Database `facility_inspection_db`
+ローカル DB（Docker）に A5:SQL Mk-2 などで接続する場合：Host `127.0.0.1` / Port `15432` / Database `facility_inspection_db`
 
 | ユーザー | パスワード | 用途 |
 |---|---|---|

@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/api/errors";
 import type { DateString, Schedule } from "@/lib/api/types";
 import { equipmentTypeMeta } from "@/lib/equipment";
 import { formatDateJa } from "@/lib/format";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EquipmentTitle } from "@/components/EquipmentTitle";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -50,15 +51,18 @@ function ScheduleTag({ schedule: s }: { schedule: Schedule }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmStart, setConfirmStart] = useState(false);
 
   const start = useMutation({
     mutationFn: () => scheduleApi.start(s.id, s.inspectionRevision),
     onSuccess: (detail) => {
+      setConfirmStart(false);
       queryClient.setQueryData(["inspection", detail.id], detail);
       void queryClient.invalidateQueries({ queryKey: ["schedules"] });
       router.push(`/member/inspections/${detail.id}`);
     },
     onError: (e) => {
+      setConfirmStart(false);
       setMessage(errorMessage(e));
       void queryClient.invalidateQueries({ queryKey: ["schedules"] });
     },
@@ -69,6 +73,9 @@ function ScheduleTag({ schedule: s }: { schedule: Schedule }) {
     // 実施中・完了済みはそのまま開く。未実施・差戻しは開始（再開）してから開く
     if (s.inspectionId && (s.inspectionStatus === "InProgress" || s.inspectionStatus === "Completed" || s.inspectionStatus === "Approved")) {
       router.push(`/member/inspections/${s.inspectionId}`);
+    } else if (s.inspectionStatus === "NotStarted" || !s.inspectionId) {
+      // 誤操作を防ぐため、初回の開始だけ確認する
+      setConfirmStart(true);
     } else {
       start.mutate();
     }
@@ -117,6 +124,19 @@ function ScheduleTag({ schedule: s }: { schedule: Schedule }) {
           </p>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmStart}
+        title="点検を開始しますか？"
+        confirmLabel="開始する"
+        busy={start.isPending}
+        onConfirm={() => start.mutate()}
+        onCancel={() => setConfirmStart(false)}
+      >
+        <span className="block font-bold">
+          {s.equipmentCode} {s.equipmentName}
+        </span>
+        <span className="mt-1 block">開始すると状態が「実施中」になります。何も入力していなければ、入力画面の「開始を取り消す」で元に戻せます。</span>
+      </ConfirmDialog>
     </article>
   );
 }

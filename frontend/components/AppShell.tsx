@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { roleLabels } from "@/lib/labels";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { GuardedLink } from "./GuardedLink";
 import { NavigationGuardProvider, useNavigationGuard } from "./NavigationGuard";
 
@@ -72,14 +74,21 @@ function SidebarContent({
   onNavigate: () => void;
 }) {
   const { me, logout } = useAuth();
-  const { confirmLeave } = useNavigationGuard();
+  const { hasUnsaved, discardUnsaved } = useNavigationGuard();
   const router = useRouter();
+  const [confirm, setConfirm] = useState<{ unsaved: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function onLogout() {
-    if (!confirmLeave()) return;
-    if (!window.confirm("ログアウトしますか？")) return;
-    await logout();
-    router.replace("/login");
+    setBusy(true);
+    discardUnsaved();
+    try {
+      await logout();
+    } catch {
+      // サーバーに届かなくても、この端末の認証状態は消えている
+    }
+    // RequireRole も同じ先へ移動させるが、ガードのない画面のために明示しておく
+    router.replace("/login?loggedOut=1");
   }
 
   return (
@@ -121,10 +130,47 @@ function SidebarContent({
       <div className="border-t border-white/15 px-5 py-4 text-sm">
         <p className="font-bold">{me?.displayName}</p>
         <p className="text-white/65">{me?.loginId}</p>
-        <button type="button" className="btn mt-3 w-full border-white/40 bg-transparent text-white hover:!bg-white/10" onClick={onLogout}>
+        <button
+          type="button"
+          className="btn mt-3 w-full border-white/40 bg-transparent text-white hover:!bg-white/10"
+          onClick={() => setConfirm({ unsaved: hasUnsaved() })}
+        >
           ログアウト
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title="ログアウトしますか？"
+        confirmLabel={confirm?.unsaved ? "保存せずにログアウト" : "ログアウト"}
+        cancelLabel={confirm?.unsaved ? "画面に戻る" : "やめる"}
+        danger={confirm?.unsaved}
+        busy={busy}
+        busyLabel="ログアウトしています…"
+        onConfirm={onLogout}
+        onCancel={() => setConfirm(null)}
+      >
+        <span className="flex items-center gap-3 rounded-md border border-line bg-steel px-3 py-2 text-ink">
+          <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sidebar font-bold text-white">
+            {me?.displayName.slice(0, 1)}
+          </span>
+          <span className="min-w-0">
+            <span className="block font-bold">{me?.displayName}</span>
+            <span className="block text-sm text-ink-muted">
+              {me?.loginId}
+              {me?.role && `・${roleLabels[me.role]}`}
+            </span>
+          </span>
+        </span>
+        {confirm?.unsaved ? (
+          <span role="alert" className="mt-3 block rounded-md border border-danger bg-danger-soft px-3 py-2 font-bold text-danger">
+            <span aria-hidden>⚠ </span>
+            保存していない入力があります。ログアウトすると入力内容は失われます。
+          </span>
+        ) : (
+          <span className="mt-3 block">共有の端末では、使い終わったら必ずログアウトしてください。</span>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

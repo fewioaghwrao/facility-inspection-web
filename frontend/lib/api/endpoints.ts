@@ -4,7 +4,6 @@ import type {
   AuditActionType,
   AuditEntityType,
   AuditLog,
-  BackupStatus,
   Dashboard,
   Equipment,
   EquipmentStatus,
@@ -102,6 +101,9 @@ export const inspectionApi = {
     apiRequest<InspectionState>(`/inspections/${id}/draft`, { method: "PUT", body: { expectedRevision, items } }),
   complete: (id: string, expectedRevision: number) =>
     apiRequest<InspectionState>(`/inspections/${id}/complete`, { method: "POST", body: { expectedRevision } }),
+  /** 誤って開始した点検を未実施に戻す（未入力・写真なし・初回開始のみ） */
+  cancelStart: (id: string, expectedRevision: number) =>
+    apiRequest<InspectionState>(`/inspections/${id}/cancel-start`, { method: "POST", body: { expectedRevision } }),
   approve: (id: string, expectedRevision: number) =>
     apiRequest<InspectionState>(`/inspections/${id}/approve`, { method: "POST", body: { expectedRevision } }),
   returnForCorrection: (id: string, expectedRevision: number, reason: string) =>
@@ -222,8 +224,4 @@ export interface AuditSearch {
 
 export const auditApi = {
   search: (q: AuditSearch) => apiRequest<Paged<AuditLog>>("/audit-logs", { query: { ...q } }),
-};
-
-export const operationsApi = {
-  backups: () => apiRequest<BackupStatus>("/operations/backups"),
 };

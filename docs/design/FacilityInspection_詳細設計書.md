@@ -3,8 +3,9 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.1（実装前設計案） |
+| 文書版 | 0.2（ローカル動作確認の指摘を反映） |
 | 作成日 | 2026-11-21 |
+| 更新日 | 2026-11-24 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
 | 開発対象 | Facility Inspection Web新規リポジトリ |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
@@ -98,7 +99,7 @@ Desktop版の識別値を継承し、API上の名称を一定にする。
 | `EquipmentStatus` | InService=1, UnderMaintenance=2, Suspended=3, Retired=4 | 設備状態 |
 | `InspectionInputType` | NormalAbnormal=1, DoneNotDone=2, Numeric=3, Text=4 | 入力型 |
 | `InspectionStatus` | NotStarted=1, InProgress=2, Completed=3, Returned=4, Approved=5 | 点検状態 |
-| `AuditActionType` | Create=1, Update=2, Delete=3, Cancel=4, InspectionStart=10, InspectionComplete=11, Approve=20, ReturnForCorrection=21, Login=30, Logout=31, Backup=40, Restore=41 | 主要操作。WebではDraftSave/Photo操作等を追加定義する |
+| `AuditActionType` | Create=1, Update=2, Delete=3, Cancel=4, InspectionStart=10, InspectionComplete=11, DraftSave=12, PhotoAdded=13, PhotoDeleted=14, InspectionResume=15, InspectionStartCancel=16, Approve=20, ReturnForCorrection=21, Login=30, Logout=31, LoginFailed=32, Backup=40, Restore=41 | 主要操作。12～16・32はWebで追加（16はv0.2の開始取消）。値は永続化されるため変更しない |
 | `AuditEntityType` | Inspection=1, InspectionSchedule=2, Equipment=3, InspectionTemplate=4, Operator=5, Database=90, System=99 | 監査対象 |
 
 業務列挙型のDB格納は`smallint`を基本とし、既存SQLiteで文字列格納だった列の移行時に**明示的に変換**する。APIには文字列名を返し、数値依存をフロントへ露出しない。未定義値は受信拒否する。
@@ -107,7 +108,7 @@ Desktop版の識別値を継承し、API上の名称を一定にする。
 
 - `Equipment`: `Retired`から通常状態へ直接戻せない（新規状態変更の方針はDesktopと一致させる）。
 - `InspectionSchedule`: 有効な設備・テンプレート・Inspector・予定日でのみ登録可能、開始後編集・取消不可。
-- `Inspection`: 状態遷移は定義された遷移のみ。更新は`Revision`を使う。
+- `Inspection`: 状態遷移は定義された遷移のみ。更新は`Revision`を使う。開始取消（`InProgress`→`NotStarted`）は`CancelStart`だけが行い、初回開始（`CompletedAtUtc`なし）かつ全結果が未入力（値・コメントなし）であること。
 - `InspectionResult`: 型別に値の排他性を保証。異常判定はDomainで計算。
 - `InspectionPhoto`: 対応点検に紐づき、保存先ルートを超えない。写真所属先の整合はApplicationで検証。
 - `AuditLog`: 作成後変更を許可しない。削除権限は通常アプリへ与えない。
@@ -388,6 +389,8 @@ EF設定の要点：
 - `facility_app`は通常DMLと必要なシーケンス権限のみ。DDLはMigration専用のロールで実行。
 - PostgreSQLの5432は非公開。NginxとAPIは外部公開、DBはinternal networkのみ。
 - 運用環境では`EnableSensitiveDataLogging`を無効にする。
+- ローカル開発のDocker PostgreSQLは`127.0.0.1`だけに公開するため、接続文字列のHostは`localhost`ではなく`127.0.0.1`とする（Windowsで先にIPv6 `::1`へ接続を試み、新規接続ごとに約2秒の待ちが生じるため）。
+- 開発時のSQLログ（`Microsoft.EntityFrameworkCore.Database.Command`）は既定で`Warning`とし、必要なときだけ`Information`にする。
 
 ## 6. Application Use Case詳細
 
@@ -422,6 +425,17 @@ EF設定の要点：
 5. 初回開始でテンプレートの有効項目を検証し、`InspectionResult`の**空スナップショット**を1項目1件作る。
 6. 初回開始時の`StartedAtUtc`、実施者、Revision増分とAuditLogを保存。
 7. 保存済み結果と紐付いた写真メタデータを返す。`Completed`/`Approved`は再開不可。
+
+### 6.3.1 `CancelInspectionStart`（v0.2追加）
+
+**Request**：`InspectionId`, `ExpectedRevision`。誤って開始した点検を未実施に戻す。
+
+1. 割当本人（Inspector）であること、`ExpectedRevision`一致を検証。
+2. 点検に写真の記録（削除待ちを含む）があれば409 `invalid_transition`。写真は結果に紐づくため。
+3. `Inspection.CancelStart(now)`：状態`InProgress`、`CompletedAtUtc`なし（差戻し後の再開でない）、全結果が未入力（値・コメントなし）を検証し、満たさなければ409 `invalid_transition`。
+4. `Status=NotStarted`、`PerformedByOperatorId`・`StartedAtUtc`をnull、Revision増分。空の結果スナップショットは削除する（再開始時に、その時点の予定のテンプレートから作り直すため）。
+5. `AuditLog(InspectionStartCancel)`と同一トランザクションでコミットし、新状態とRevisionを返す。
+6. 再開始は通常の`StartOrResume`（6.3）で行う。
 
 ### 6.4 `SaveDraft`
 
@@ -519,6 +533,7 @@ WHERE s.is_cancelled = false
 | GET | `/inspections` | Manager / Inspector（自分のみ） | 点検一覧 |
 | GET | `/inspections/{id}` | Manager / Inspector（本人） | 点検詳細 |
 | PUT | `/inspections/{id}/draft` | Inspector（本人） | 下書き |
+| POST | `/inspections/{id}/cancel-start` | Inspector（本人） | 開始取消（v0.2追加。条件は6.3.1） |
 | POST | `/inspections/{id}/complete` | Inspector（本人） | 完了 |
 | POST | `/inspections/{id}/approve` | Manager | 承認 |
 | POST | `/inspections/{id}/return` | Manager | 差戻し |
@@ -533,7 +548,7 @@ WHERE s.is_cancelled = false
 | PUT | `/operators/{id}` | Manager | 担当者更新 |
 | PATCH | `/operators/{id}/active` | Manager | 有効切替 |
 | GET | `/audit-logs` | Manager | 監査ログ検索 |
-| GET | `/operations/backups` | Manager | バックアップ状態表示（実行/復元は提供しない） |
+| GET | `/operations/backups` | Manager | バックアップ状態の取得（監視・保守用。v0.2で管理画面からは使用しない。実行/復元は提供しない） |
 
 ### 7.3 リクエスト・レスポンス例
 
@@ -611,7 +626,7 @@ ID・値は例示であり実データではない。
 4. 成功時にRevisionを+1して返す。
 5. `DbUpdateConcurrencyException`→409 `stale_revision`とし、再読込と差分確認を促す。
 
-同時の下書き保存、完了、承認、写真追加・削除はすべて点検Revisionに参加する。写真アップロード処理中の競合はファイルの後片付けも行う。`Revision`を照合するだけで更新せずに放置する読み取り→書き込みを避け、DBの条件付き更新で原子性を確保する。
+同時の下書き保存、完了、承認、開始取消、写真追加・削除はすべて点検Revisionに参加する。写真アップロード処理中の競合はファイルの後片付けも行う。`Revision`を照合するだけで更新せずに放置する読み取り→書き込みを避け、DBの条件付き更新で原子性を確保する。
 
 ### 8.2 予定重複と取消・開始の競合
 
@@ -688,10 +703,11 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 
 | 画面 | 主なコンポーネント | API |
 |---|---|---|
-| Login | LoginForm、ErrorBanner | auth/login, auth/me |
-| Member Dashboard | Calendar、DailyScheduleList、StatusBadge | schedules |
+| Login | LoginForm、PasswordInput（表示切替）、ErrorBanner、ログアウト完了の案内 | auth/login, auth/me |
+| Shell（共通） | Sidebar/Drawer、LogoutDialog（ログイン者表示・未保存警告） | auth/logout |
+| Member Dashboard | Calendar、DailyScheduleList、StatusBadge、StartConfirmDialog | schedules, schedules/start |
 | Inspection List | FilterBar、DataTable、Pagination | inspections |
-| Inspection Entry | InspectionHeader、ResultEditor、PhotoPanel、DirtyGuard、SaveBar | inspection detail/draft/complete/photos |
+| Inspection Entry | InspectionHeader、CancelStart、ResultEditor、PhotoPanel、DirtyGuard、SaveBar | inspection detail/draft/complete/cancel-start/photos |
 | Admin Dashboard | SummaryCards、RecentInspections、PendingQueue | stats/inspections（集計APIを別途定義） |
 | Schedule Calendar | Calendar、ScheduleDialog、DependentSelect | schedules/equipment/templates/operators |
 | Approval Detail | ResultSummary、AbnormalSummary、PhotoGallery、ApproveReturnDialog | detail/approve/return |
@@ -708,7 +724,8 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 4. 「下書き保存」で入力一覧とExpectedRevisionを送信し、レスポンスRevisionを画面状態に反映。
 5. 写真の追加・削除は専用APIで実施し、その都度Revisionを更新する。
 6. 「完了」は保存未反映の変更があれば**下書きを保存してから**実行。409時は処理を止めて再読込。
-7. 画面内遷移はDirtyGuard、ブラウザ離脱は可能な範囲でbeforeunload警告。
+7. 画面内遷移はDirtyGuard、ブラウザ離脱は可能な範囲でbeforeunload警告。ログアウト時はログアウト確認Dialogの中で未保存を警告する。
+8. 初回開始で何も保存していない間（値・コメント・写真なし、未保存の変更なし）だけ、ヘッダー下に「開始を取り消す」を表示する。主要操作（下書き保存・完了）から離して置き、確認Dialogを経て`cancel-start`を呼び、成功後は予定画面へ戻る。
 
 ### 11.3 日付・状態・エラー
 
@@ -738,6 +755,8 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 | 更新 | Update | 変更前後の差分（秘匿項目を除く） |
 | 予定取消 | Cancel | 理由/対象、日時 |
 | 点検開始 | InspectionStart | 実施者、状態変更 |
+| 差戻し後の再開 | InspectionResume（追加） | 状態変更 |
+| 開始取消 | InspectionStartCancel（v0.2追加） | 状態変更（InProgress→NotStarted）、Revision |
 | 下書き保存 | DraftSave（追加） | Revision、更新項目数。入力原本を無制限保存しない |
 | 点検完了 | InspectionComplete | 完了時刻、結果件数、異常数 |
 | 承認 | Approve | 審査者、状態変更 |
@@ -813,6 +832,7 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 3. DB、写真、設定/Manifestを暗号化してVPS外へ転送し、保持世代を管理。
 4. 復元は新しい隔離環境でDB→写真の順に実施し、Readyの画像Hash・主要FK/件数を照合。成功時の切替手順を用意。
 5. 復元はWeb UIへ開放せず、運用権限を持つ管理者が記録付きで実施する。
+6. バックアップの成否はWeb管理画面に表示しない（v0.2でADM-213を廃止）。サーバー管理者がManifestと`/operations/backups`（監視用）で確認し、失敗・未実行は運用監視で通知する。
 
 **注意**：`pg_dump`はDBについてのスナップショットであり、ファイル保存領域まで同時にスナップショット化するものではない。バックアップ一貫性は運用で追加対策が必要。
 
@@ -839,6 +859,8 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | D-08 | 必須未入力でComplete | 422 |
 | D-09 | 異なる入力型を同時送信 | 422 |
 | D-10 | 同一テンプレート項目IDを二重送信 | 422 |
+| D-11 | 未入力の初回開始で開始取消 | `NotStarted`、実施者・開始日時・結果なし、再開始可能 |
+| D-12 | 入力保存後／差戻し再開後に開始取消 | 拒否 |
 
 ### 15.2 PostgreSQL統合
 
@@ -869,11 +891,13 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | API-08 | 写真GETを権限外から試行 | 内容非公開 |
 | API-09 | 写真保存途中にDB/FS障害 | 不整合を記録・再調整可能 |
 | API-10 | 承認・差戻し同時実行 | 片方のみ成功 |
+| API-11 | 開始取消（古いRevision／管理者／入力保存後） | 409 `stale_revision`／403／409 `invalid_transition`。正常時は監査`InspectionStartCancel`を記録 |
 
 ### 15.4 Frontend/E2E
 
 - 管理者ログイン→設備/テンプレート確認→予定登録→担当者ログイン→開始→入力/写真→下書き→再開→完了→管理者承認。
 - 完了後に差戻しと承認を両方実行できないこと、差戻しからの再開を別シナリオで試験。
+- 開始の確認Dialog、誤開始の取消（予定画面で未実施に戻ること）、ログアウト確認（未保存警告・ログアウト完了の案内）、パスワード表示切替を確認。
 - ブラウザ幅を変更したサイドバー/ドロワー、キーボードでの操作、フォームメッセージ、一覧0件・ページングを確認。
 - 旧DesktopローカルDBにアクセスしないことを確認。
 
@@ -929,10 +953,12 @@ Pull Request
 | WEB-MEM-005～007 | 6.4/6.5, 11 | D-04～10 |
 | WEB-MEM-008 | 9, 11 | API-07～09 |
 | WEB-MEM-009～011 | 6.4/6.5, 8 | D-07/08, DB-06/07 |
+| WEB-MEM-012 | 6.3.1, 7, 11.2 | D-11/12, API-11 |
 | WEB-ADM-001～006 | 6.7, 7, 11 | DB-10, E2E |
 | WEB-ADM-007/008 | 6.6, 7 | D-01～03, API-10 |
 | WEB-ADM-009～012 | 4, 6.1/6.8/6.9, 7 | DB-02/03/09 |
-| WEB-ADM-013/014 | 12, 14 | DB-08, Backup Drill |
+| WEB-ADM-013 | 12 | DB-08 |
+| WEB-ADM-014（v0.2廃止） | 14.4（運用で確認） | Backup Drill |
 
 ## 18. 実装前の決定待ち・整合性レビュー
 
@@ -955,6 +981,7 @@ Pull Request
 | 版 | 日付 | 更新 |
 |---|---|---|
 | 0.1 | 2026-11-21 | Desktop版3文書を参照し、Web版のDB/API/クラス/認証/写真/運用/試験の詳細案を作成 |
+| 0.2 | 2026-11-24 | 開始取消（3.2・3.3・6.3.1・7.2・8.1・11・12・15・17）、ログアウト確認とパスワード表示切替（11.1・11.2・15.4）、バックアップ状態画面の廃止（7.2・17）、ローカルDB接続先とSQLログ（5.2） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>

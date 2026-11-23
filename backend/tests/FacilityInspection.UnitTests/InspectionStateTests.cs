@@ -36,6 +36,44 @@ public class InspectionStateTests
         Assert.Equal(DomainErrorCodes.NotAssigned, ex.Code);
     }
 
+    [Fact]
+    public void CancelStart_returns_to_NotStarted_and_drops_empty_snapshot()
+    {
+        var (inspection, template, operatorId) = TestData.StartedInspection();
+        var removed = inspection.CancelStart(TestData.Now);
+
+        Assert.Equal(template.Items.Count, removed.Count);
+        Assert.Equal(InspectionStatus.NotStarted, inspection.Status);
+        Assert.Null(inspection.PerformedByOperatorId);
+        Assert.Null(inspection.StartedAtUtc);
+        Assert.Empty(inspection.Results);
+        Assert.Equal(3, inspection.Revision);
+
+        // もう一度開始できる
+        Assert.True(inspection.StartOrResume(operatorId, template.Items, TestData.Id, TestData.Now));
+        Assert.Equal(template.Items.Count, inspection.Results.Count);
+    }
+
+    [Fact]
+    public void CancelStart_is_rejected_after_input()
+    {
+        var (inspection, template, _) = TestData.StartedInspection();
+        inspection.SaveDraft(TestData.AllFilled(template), TestData.Now);
+        Assert.Throws<InvalidStateTransitionException>(() => inspection.CancelStart(TestData.Now));
+        Assert.Equal(InspectionStatus.InProgress, inspection.Status);
+    }
+
+    [Fact]
+    public void CancelStart_is_rejected_after_return()
+    {
+        var (inspection, template, operatorId) = TestData.StartedInspection();
+        inspection.SaveDraft(TestData.AllFilled(template), TestData.Now);
+        inspection.Complete(template.ActiveItems, TestData.Now);
+        inspection.Return("再測定してください。", TestData.Now);
+        inspection.StartOrResume(operatorId, template.Items, TestData.Id, TestData.Now);
+        Assert.Throws<InvalidStateTransitionException>(() => inspection.CancelStart(TestData.Now));
+    }
+
     [Fact] // D-01, AC-08
     public void Full_happy_path_NotStarted_to_Approved()
     {
