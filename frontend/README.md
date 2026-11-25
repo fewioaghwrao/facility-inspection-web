@@ -18,12 +18,12 @@ npm run dev                          # http://localhost:3000
 
 デモユーザー（バックエンドの `seed-demo.ps1` で投入）：
 
-| ログインID | 画面 |
-|---|---|
-| `inspector1` / `inspector2` | 点検担当（`/member`） |
-| `admin` | 管理者（`/admin`） |
+| ログインID | パスワード | 画面 |
+|---|---|---|
+| `inspector1` / `inspector2` / `inspector3` | `Inspector1234!` | 点検担当（`/member`） |
+| `admin` | `Admin1234!` | 管理者（`/admin`） |
 
-パスワードは `demo-pass-2026`。
+デモデータの内容はルートの README「テスト用ログイン」を参照。
 
 ### API との接続
 

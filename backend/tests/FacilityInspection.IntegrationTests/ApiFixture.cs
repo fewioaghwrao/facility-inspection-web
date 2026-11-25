@@ -13,7 +13,9 @@ namespace FacilityInspection.IntegrationTests;
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
 {
-    public const string DemoPassword = "demo-pass-2026";
+    public const string ManagerPassword = "Admin1234!";
+
+    public const string InspectorPassword = "Inspector1234!";
 
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder()
         .WithImage("postgres:16-alpine")
@@ -51,7 +53,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
         await using var scope = Factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<InspectionDbContext>().Database.MigrateAsync();
-        await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync(DemoPassword);
+        await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync(new DemoSeedPasswords(ManagerPassword, InspectorPassword));
     }
 
     public async Task DisposeAsync()
@@ -73,8 +75,10 @@ public sealed class ApiFixture : IAsyncLifetime
         }
     }
 
-    public async Task<ApiSession> LoginAsync(string loginId, string password = DemoPassword)
+    /// <summary>デモユーザーでログインする。パスワードを省略するとロール別のデモ用パスワードを使う。</summary>
+    public async Task<ApiSession> LoginAsync(string loginId, string? password = null)
     {
+        password ??= loginId == "admin" ? ManagerPassword : InspectorPassword;
         var session = Anonymous();
         var response = await session.PostAsync("/api/v1/auth/login", new { loginId, password });
         response.EnsureSuccessStatusCode();

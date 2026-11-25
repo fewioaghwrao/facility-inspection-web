@@ -76,7 +76,8 @@ public sealed class OperationsApiTests(ApiFixture api)
 
         // 監査ログにパスワードが含まれない
         var recent = await admin.GetJsonAsync<PagedResult<AuditLogDto>>("/api/v1/audit-logs?pageSize=100");
-        Assert.DoesNotContain(recent.Items, x => JsonSerializer.Serialize(x, Json).Contains("demo-pass-2026", StringComparison.Ordinal));
+        Assert.DoesNotContain(recent.Items, x => JsonSerializer.Serialize(x, Json).Contains(ApiFixture.ManagerPassword, StringComparison.Ordinal));
+        Assert.DoesNotContain(recent.Items, x => JsonSerializer.Serialize(x, Json).Contains(ApiFixture.InspectorPassword, StringComparison.Ordinal));
 
         await AssertProblemAsync(await admin.GetAsync("/api/v1/audit-logs?sort=bogus"), HttpStatusCode.UnprocessableEntity, "validation_failed");
         var inspector = await api.LoginAsync("inspector1");

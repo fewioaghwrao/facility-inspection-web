@@ -126,15 +126,17 @@ if (args.Contains("--seed-demo"))
         return 1;
     }
 
-    var password = config["DemoSeed:Password"];
-    if (string.IsNullOrWhiteSpace(password))
+    var managerPassword = config["DemoSeed:ManagerPassword"];
+    var inspectorPassword = config["DemoSeed:InspectorPassword"];
+    if (string.IsNullOrWhiteSpace(managerPassword) || string.IsNullOrWhiteSpace(inspectorPassword))
     {
-        Console.Error.WriteLine("DemoSeed:Password を設定してください。");
+        Console.Error.WriteLine("DemoSeed:ManagerPassword と DemoSeed:InspectorPassword を設定してください。");
         return 1;
     }
 
     await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync(password);
+    await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>()
+        .SeedAsync(new DemoSeedPasswords(managerPassword, inspectorPassword));
     return 0;
 }
 

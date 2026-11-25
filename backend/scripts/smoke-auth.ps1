@@ -2,7 +2,7 @@
 param(
     [string]$BaseUrl = 'http://localhost:5080',
     [string]$LoginId = 'admin',
-    [string]$Password = 'demo-pass-2026'
+    [string]$Password = 'Admin1234!'
 )
 $ErrorActionPreference = 'Stop'
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
