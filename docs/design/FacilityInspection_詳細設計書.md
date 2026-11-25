@@ -947,6 +947,8 @@ Pull Request
 
 実装の形が固まるまではテストケースとCIの段階追加を許容するが、VPS公開前に認可・制約・Migration・写真の重要経路を必須ゲートとする。
 
+**実装（v0.3）**：`.github/workflows/ci.yml`。Backend（Release build、単体、統合〔Testcontainers〕、`has-pending-model-changes`）、Frontend（lint、`next typegen`＋`tsc`、Vitest、build）、依存パッケージの脆弱性（NuGet・npm本番依存、High/Critical で失敗）を並列実行。E2E smoke と本番イメージのビルド確認は未実装。
+
 ## 16. 旧Desktop版との対応表
 
 | 原典ソース／概念 | Web版の移行先・方針 |
@@ -1013,7 +1015,7 @@ Pull Request
 |---|---|---|
 | 0.1 | 2026-11-21 | Desktop版3文書を参照し、Web版のDB/API/クラス/認証/写真/運用/試験の詳細案を作成 |
 | 0.2 | 2026-11-24 | 開始取消（3.2・3.3・6.3.1・7.2・8.1・11・12・15・17）、ログアウト確認とパスワード表示切替（11.1・11.2・15.4）、バックアップ状態画面の廃止（7.2・17）、ローカルDB接続先とSQLログ（5.2） |
-| 0.3 | 2026-11-26 | デモデータ投入（2章の配置、14.3設定項目、14.6新設、15.2 DB-11） |
+| 0.3 | 2026-11-26 | デモデータ投入（2章の配置、14.3設定項目、14.6新設、15.2 DB-11）、CIの実装状況（15.5） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>
