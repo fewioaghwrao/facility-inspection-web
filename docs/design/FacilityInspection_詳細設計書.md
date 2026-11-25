@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.2（ローカル動作確認の指摘を反映） |
+| 文書版 | 0.3（デモデータの整備を反映） |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-11-24 |
+| 更新日 | 2026-11-26 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
 | 開発対象 | Facility Inspection Web新規リポジトリ |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
@@ -49,7 +49,8 @@ backend/
       AuditLogs/GetAuditLogs.cs
     FacilityInspection.Infrastructure/
       Persistence/{InspectionDbContext,Configurations,Migrations,Repositories}.cs
-      Identity/{ApplicationUser,IdentityService,IdentitySeed}.cs
+      Identity/{ApplicationUser,IdentityService}.cs
+      Seed/{DemoDataSeeder,DemoDataBuilder}.cs, Seed/SamplePhotos/*.jpg（埋め込みリソース）
       Storage/{LocalPhotoStore,PhotoReconcileWorker}.cs
       Observability/{SystemClock,AuditWriter}.cs
     FacilityInspection.Api/
@@ -820,6 +821,8 @@ https://<facility-host>/health/... -> facility-api:8080/health/...
 | `Frontend__BaseUrl` | 正規フロントURL | - |
 | `Logging__Level` | ログレベル | - |
 | `DataProtection__KeyRingPath` | Cookie暗号化キー永続化 | 取扱注意 |
+| `DemoSeed__Enabled` | デモデータ投入の可否（本番は`false`） | - |
+| `DemoSeed__ManagerPassword` / `DemoSeed__InspectorPassword` | デモユーザーの初期パスワード（ローカル専用の値。本番では設定しない） | ○ |
 
 ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない。
 
@@ -842,6 +845,33 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 - ディスク使用率、PostgreSQL容量、写真量、Compose再起動回数、HTTP 5xx、認証失敗率を監視。
 - Nginx/TLS更新を既存運用に統合。既存Invoiceと同一ドメインでパスを共有する場合はルーティング衝突に注意。
 - デプロイ時はMigrationの適用記録・DBバックアップID・イメージタグをログに残す。
+
+### 14.6 デモデータ投入（v0.3追加）
+
+**実行**：`dotnet run --project src/FacilityInspection.Api -- --seed-demo`（ローカルは`scripts/seed-demo.ps1`）。`DemoSeed:Enabled=false`なら終了コード1で拒否し、パスワード2種が未設定でも拒否する。
+
+**構成**：
+
+| クラス | 責務 |
+|---|---|
+| `DemoDataBuilder` | ドメインのエンティティだけで工場〜点検・操作履歴・写真の割当を組み立てる（DB・ファイルに触れない）。固定シードの乱数で、同じ日に実行すれば同じ内容 |
+| `DemoDataSeeder` | Identityユーザー・ロールの作成、Builderの結果の保存、サンプル写真のストレージ保存を1回の`SaveChanges`で行う |
+
+**ユーザー**：`admin`（MaintenanceManager）、`inspector1`～`inspector3`（Inspector）、`inspector9`（無効なInspector）。パスワードはロール別に設定値から取る。
+
+**データ**（今日＝業務タイムゾーンの当日）：
+
+| 種類 | 内容 |
+|---|---|
+| マスタ | 工場2、設置場所5、設備11台（AirCompressor 3、CoolingWaterPump 3、Ventilation 3、DustCollector 1、Other 1。UnderMaintenance・Suspended・Retiredを各1台） |
+| 点検票 | 設備種別ごとに5種類を公開・使用中。`AIR-COMPRESSOR-DAILY`はv2の下書きも作る。統合テストが前提とするv1の4項目（外観・異音／吐出圧力0.60～0.80MPa／ドレン排出／特記事項）は変えない |
+| 予定 | 今日−27日～今日+14日。コンプレッサー・ポンプ4台は平日（今日が週末でも今日は作る）、換気ファン・集じん機・純水装置4台は週1回（今日と同じ曜日、週末なら月曜）。担当はinspector1～3に固定割当。今後の予定1件を取消 |
+| 状態 | 未来＝NotStarted。今日＝入力途中1件・完了1～2件（週次が今日にある場合は換気ファン1台も完了）・ほかNotStarted。直近3日＝75%を承認待ち。それ以前＝承認済み。固定位置に差戻し中2件、期限切れ未実施2件、差戻し→再完了→承認の履歴2件 |
+| 結果 | 項目ごとに正常範囲・異常範囲の値を持ち、約8%の点検で1項目を異常にする（差戻し関連と今日の完了分は必ず異常）。異常にはコメントを付ける |
+| 写真 | コンプレッサー・ポンプ・換気ファンの異常項目と一部の外観に添付（約20枚）。staging保存→active確定→Readyの通常手順 |
+| 操作履歴 | 予定作成・開始・下書き・完了・差戻し・再開・承認・取消・写真追加を、各出来事の日時（JST 8:30以降の作業時間帯）で記録。今日の分は現在時刻より未来にならないよう前へずらす |
+
+**冪等性**：ユーザーは無ければ作る。`FactorySites`が1件でもあれば以降を投入しない。入れ直しは`scripts/db-reset.ps1`（DBボリュームと`.local-storage/photos`を削除→Migration→投入）。
 
 ## 15. テスト詳細（最小セット）
 
@@ -876,6 +906,7 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | DB-08 | 監査書込失敗 | 業務変更もロールバック |
 | DB-09 | テンプレート新版発行 | 旧予定が旧版を参照し続ける |
 | DB-10 | 未実施検索 | NotStarted行あり・Inspection欠損の両方を取得 |
+| DB-11 | デモデータ投入後のDB | 全状態の点検、異常結果、取消済み予定、Readyの写真がある。写真をAPIから取得でき、ロール別パスワードでログインでき、無効な担当者はログインできない |
 
 ### 15.3 API認証・写真
 
@@ -982,6 +1013,7 @@ Pull Request
 |---|---|---|
 | 0.1 | 2026-11-21 | Desktop版3文書を参照し、Web版のDB/API/クラス/認証/写真/運用/試験の詳細案を作成 |
 | 0.2 | 2026-11-24 | 開始取消（3.2・3.3・6.3.1・7.2・8.1・11・12・15・17）、ログアウト確認とパスワード表示切替（11.1・11.2・15.4）、バックアップ状態画面の廃止（7.2・17）、ローカルDB接続先とSQLログ（5.2） |
+| 0.3 | 2026-11-26 | デモデータ投入（2章の配置、14.3設定項目、14.6新設、15.2 DB-11） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>

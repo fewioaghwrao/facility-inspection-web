@@ -9,6 +9,10 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
   <ItemGroup>
+    <!-- デモ用サンプル写真（デモデータ投入時に点検結果へ添付する） -->
+    <EmbeddedResource Include="Seed\SamplePhotos\*.jpg" LogicalName="SamplePhotos/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\FacilityInspection.Application\FacilityInspection.Application.csproj" />
     <ProjectReference Include="..\FacilityInspection.Domain\FacilityInspection.Domain.csproj" />
   </ItemGroup>

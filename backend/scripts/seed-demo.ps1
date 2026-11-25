@@ -2,4 +2,5 @@
 . "$PSScriptRoot/_common.ps1"
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 Invoke-Checked { dotnet run --project $ApiProject --launch-profile http -- --seed-demo }
-Write-Host 'デモユーザー: admin / inspector1 / inspector2（パスワードは appsettings.Development.json の DemoSeed:Password）'
+Write-Host 'デモユーザー: admin（Admin1234!）/ inspector1～3（Inspector1234!）。値は appsettings.Development.json の DemoSeed'
+Write-Host '既存のDBにはユーザー以外を追加しません。入れ直すときは scripts/db-reset.ps1 を実行してください。'

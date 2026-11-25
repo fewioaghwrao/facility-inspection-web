@@ -22,19 +22,16 @@ Set-ExecutionPolicy -Scope Process Bypass
 # 1. PostgreSQL を起動（127.0.0.1:15432、初回はロールも作成される）
 ./scripts/db-up.ps1
 
-# 2. 初回のみ：初期 Migration を作成（作成されたファイルはコミットする）
-./scripts/db-add-migration.ps1 InitialCreate
-
-# 3. Migration を適用
+# 2. Migration を適用（初期 Migration はコミット済み。モデルを変えたときだけ db-add-migration.ps1 で追加する）
 ./scripts/db-update.ps1
 
-# 4. デモデータを投入（架空の工場・設備・予定・ユーザー）
+# 3. デモデータを投入（架空の工場・設備・ユーザー、約6週間分の点検、サンプル写真）
 ./scripts/seed-demo.ps1
 
-# 5. API を起動 → http://localhost:5080
+# 4. API を起動 → http://localhost:5080
 dotnet run --project src/FacilityInspection.Api --launch-profile http
 
-# 6. 別ターミナルで動作確認（CSRF → ログイン → me → ログアウト）
+# 5. 別ターミナルで動作確認（CSRF → ログイン → me → ログアウト）
 ./scripts/smoke-auth.ps1
 
 # テスト（単体＋統合。統合テストは Docker で PostgreSQL を一時起動する）
@@ -48,23 +45,25 @@ dotnet test tests/FacilityInspection.UnitTests
 
 API 起動後に <http://localhost:5080/swagger> を開く（`--launch-profile http` なら自動で開く）。OpenAPI 定義は `/openapi/v1.json`。
 
-1. `POST /api/v1/auth/login` を Try it out で実行（例：`{"loginId":"admin","password":"demo-pass-2026"}`）
+1. `POST /api/v1/auth/login` を Try it out で実行（例：`{"loginId":"admin","password":"Admin1234!"}`）
 2. 以降は同じブラウザで保護 API をそのまま試せる（認証は Cookie）
 3. CSRF トークンは POST/PUT/PATCH/DELETE の前に Swagger UI が自動で取得して付ける
 
 本番（Development 以外）では Swagger UI も `/openapi/v1.json` も公開しない。
 
-DB を作り直すときは `./scripts/db-reset.ps1`（ボリュームごと削除 → Migration → Seed）。バックアップと復元訓練は「バックアップ（ローカル）」を参照。
+DB を作り直すときは `./scripts/db-reset.ps1`（ボリュームと写真を削除 → Migration → Seed）。バックアップと復元訓練は「バックアップ（ローカル）」を参照。
 
 ### デモユーザー
 
 | ログインID | ロール | パスワード |
 |---|---|---|
-| `admin` | MaintenanceManager | `demo-pass-2026` |
-| `inspector1` | Inspector | `demo-pass-2026` |
-| `inspector2` | Inspector | `demo-pass-2026` |
+| `admin` | MaintenanceManager | `Admin1234!` |
+| `inspector1`～`inspector3` | Inspector | `Inspector1234!` |
+| `inspector9` | Inspector（無効） | `Inspector1234!`（ログイン不可） |
 
-パスワードは `appsettings.Development.json` の `DemoSeed:Password`。ローカル専用で、本番では `DemoSeed:Enabled=false` のため投入できない。
+パスワードは `appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。ローカル専用で、本番では `DemoSeed:Enabled=false` のため投入できない。
+
+デモデータは `src/FacilityInspection.Infrastructure/Seed/DemoDataBuilder.cs` が組み立てる（状態遷移はドメインのメソッドを通す）。サンプル写真は `Seed/SamplePhotos/*.jpg` を埋め込みリソースとして持ち、通常のアップロードと同じく写真ストレージ（`.local-storage/photos`）へ保存する。シードは工場が1件でもあればユーザー以外を追加しないので、入れ直すときは `./scripts/db-reset.ps1` を使う（DB と一緒に `.local-storage/photos` も削除してから入れ直す）。
 
 ### ローカル DB の接続情報
 
@@ -189,6 +188,7 @@ backend/
 | GET | `/api/v1/inspections` | Manager / Inspector（自分の担当のみ） | 点検一覧。`status`・`from`・`to`・`factorySiteId`・`equipmentId`・`assignedOperatorId`（Manager のみ）。既定 `pageSize=5`、sort: `dateDesc`（既定）/ `dateAsc` / `completedAsc` / `equipment` |
 | GET | `/api/v1/inspections/{id}` | 同上（担当外は 404） | 詳細。結果・判定基準・必須設定・写真メタデータ（`contentUrl` のみ、パスは返さない） |
 | PUT | `/api/v1/inspections/{id}/draft` | Inspector（割当本人） | 下書き。**全項目を送る**。必須未入力は可、型の不一致・重複・欠落・余剰は 422 |
+| POST | `/api/v1/inspections/{id}/cancel-start` | Inspector（割当本人） | 開始の取消（誤って開始したとき）。InProgress → NotStarted。初回の開始で、値・コメント・写真が何もない場合だけ（それ以外は 409 `invalid_transition`） |
 | POST | `/api/v1/inspections/{id}/complete` | Inspector（割当本人） | 完了（承認待ち）。保存済みの結果で必須入力を検証するため、先に下書き保存する |
 | POST | `/api/v1/inspections/{id}/approve` | Manager | Completed → Approved |
 | POST | `/api/v1/inspections/{id}/return` | Manager | Completed → Returned（理由 1～500 文字） |
@@ -204,6 +204,7 @@ backend/
 - 状態変更・結果・監査ログは1回の保存（同一トランザクション）で記録する。監査には入力値そのものは残さない（項目数・Revision・異常数のみ）
 - 取消済み予定の点検は開始できない（409 `schedule_cancelled`）。開始後の予定は変更・取消できない（409 `schedule_locked`）
 - 同じ点検を別端末が同時に開始した場合も、UNIQUE 制約で二重作成を防ぎ 409 `stale_revision` を返す
+- 開始の取消は実施者・開始日時を外し、空の結果スナップショットを削除する（再開始時に、その時点の予定のテンプレートから作り直す）。差戻し後に再開した点検は取り消せない
 
 ### 画面側の手順（点検入力）
 
@@ -249,6 +250,8 @@ backend/
 本番では Nginx の `client_max_body_size` を `Storage:MaxUploadBytes` より大きくし（例：`12m`）、写真フォルダーを静的配信の対象にしないこと。
 
 ## 管理者向けAPI（ダッシュボード・監査ログ・バックアップ状態）
+
+バックアップ状態は v0.2 で管理画面から外した（WEB-ADM-014 廃止）。API はサーバー管理者の確認・監視用に残している。
 
 すべて `MaintenanceManager` のみ。
 
@@ -303,7 +306,7 @@ backend/
 
 | 項目 | 決定 |
 |---|---|
-| AuditActionType の追加値 | DraftSave=12, PhotoAdded=13, PhotoDeleted=14, InspectionResume=15, LoginFailed=32 |
+| AuditActionType の追加値 | DraftSave=12, PhotoAdded=13, PhotoDeleted=14, InspectionResume=15, InspectionStartCancel=16, LoginFailed=32 |
 | AuditEntityType の追加値 | InspectionPhoto=6, FactorySite=7, Location=8 |
 | Identity テーブル名 | snake_case（`asp_net_users` など） |
 | Migration 履歴テーブル | `__ef_migrations_history` |
@@ -324,11 +327,13 @@ backend/
 | 写真の形式判定 | 外部ライブラリを使わず、ヘッダー（JPEG SOF / PNG IHDR / WebP VP8・VP8L・VP8X）から形式と寸法を読む |
 | ダッシュボード API（DEC-09） | `GET /dashboard` に当日・期限超過・承認待ち・差戻し中・異常・推移・先頭5件をまとめた |
 | バックアップ状態の情報源 | バックアップスクリプトが書く `manifest.json` を読む（API から DB サーバーやバックアップ先へは接続しない） |
+| デモデータ | `--seed-demo` で明示実行（`DemoSeed:Enabled` が true の環境のみ）。ロール別パスワード、今日を中心に過去4週間＋今後2週間、サンプル写真は埋め込みリソース |
 | Application 層の EF Core 参照 | `DbSet`・非同期 LINQ のためだけに `Microsoft.EntityFrameworkCore` を参照（Npgsql・Identity は Infrastructure） |
 
 ## 次のステップ
 
-バックエンドの業務 API は要件定義書 4章の範囲がそろった。残りは：
+業務 API（要件定義書 4章）とフロントエンドがそろい、ローカルでの動作確認とデモデータの整備も済んだ。残りは本番配備：
 
-1. 本番配備：API の Dockerfile、本番 compose（既存 PostgreSQL・Nginx と接続）、VPS 用バックアップスクリプト、GitHub Actions（build / test / Migration 整合チェック）
-2. フロントエンド（Next.js 16）：ログイン、点検担当（カレンダー・点検入力）、管理者（ダッシュボード・各一覧・マスタ・監査）
+1. API の Dockerfile、本番 compose（既存 PostgreSQL・Nginx と接続）
+2. VPS 用バックアップスクリプト（`manifest.json` を出力）と復元訓練
+3. GitHub Actions（build / test / Migration 整合チェック）

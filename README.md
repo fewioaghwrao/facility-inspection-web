@@ -1,12 +1,14 @@
-# Facility Inspection Web — 設計ドキュメント（v0.2）
+# Facility Inspection Web
 
-作成日：2026-11-21（v0.2 更新：2026-11-24）
+設計書 v0.3（作成日：2026-11-21／更新：2026-11-26）
 
 ## 位置付け
 
-既存Desktop版（Avalonia / SQLite）の設備点検業務を引き継ぎ、**新規独立リポジトリ `facility-inspection-web`** で構築するWeb版の設計案です。既存リポジトリを変更したり、GitHubのPinnedリポジトリを変更したりするものではありません。
+既存Desktop版（Avalonia / SQLite）の設備点検業務を引き継ぎ、**新規独立リポジトリ `facility-inspection-web`** で構築するWeb版です。既存リポジトリを変更したり、GitHubのPinnedリポジトリを変更したりするものではありません。
 
-本パッケージはソースコードや実稼働DBの解析結果ではなく、**添付されたDesktop版の3設計書**と今回合意したWeb全面移行・PostgreSQL・VPS運用を基礎にまとめています。設計内容は未実装で、Web版を作りながらレビュー・改版する必要があります。
+設計は**添付されたDesktop版の3設計書**と、合意したWeb全面移行・PostgreSQL・VPS運用を基礎にしています。
+
+**現在の状況（2026-11-26）**：バックエンド（要件定義書4章の業務API）とフロントエンド（点検担当・管理者の全画面）を実装し、ローカル（Docker の PostgreSQL）で動作を確認済み。テストは単体＋統合で82件。本番（VPS）への配置は未着手。設計書は実装・動作確認の結果に合わせて改版している（各文書末尾の変更履歴を参照）。
 
 ## ファイル
 
@@ -43,13 +45,33 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 
 ### テスト用ログイン（ローカル専用）
 
-`backend/scripts/seed-demo.ps1` で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:Password`。本番では `DemoSeed:Enabled=false` のため投入されない。
+`backend/scripts/seed-demo.ps1`（または `db-reset.ps1`）で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。本番では `DemoSeed:Enabled=false` のため投入されない。
 
-| ログインID | パスワード | ロール | ログイン後の画面 |
+| ログインID | パスワード | ロール | 担当・用途 |
 |---|---|---|---|
-| `admin` | `demo-pass-2026` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
-| `inspector1` | `demo-pass-2026` | 点検担当者（Inspector） | 点検予定 `/member` |
-| `inspector2` | `demo-pass-2026` | 点検担当者（Inspector） | 点検予定 `/member` |
+| `admin` | `Admin1234!` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
+| `inspector1` | `Inspector1234!` | 点検担当者（Inspector） | エアコンプレッサー（今日の入力途中・差戻し中あり） |
+| `inspector2` | `Inspector1234!` | 点検担当者（Inspector） | 冷却水ポンプ（差戻し中・期限切れあり） |
+| `inspector3` | `Inspector1234!` | 点検担当者（Inspector） | 換気ファン・集じん機・純水装置（週1回） |
+| `inspector9` | `Inspector1234!` | 点検担当者（無効） | ログインできない担当者の表示確認用 |
+
+シードは既存の DB に工場が1件でもあればユーザー以外を追加しない。データを入れ直すときは `backend/scripts/db-reset.ps1`（DB と写真を削除 → Migration → シード）を実行する。
+
+#### デモデータの内容
+
+今日を中心に「過去4週間の実績＋今後2週間の予定」を作る（実行した日によって日付が変わる）。
+
+| 種類 | 内容 |
+|---|---|
+| 工場・場所 | デモ第1工場・デモ第2工場、設置場所5か所 |
+| 設備 | 11台（エアコンプレッサー3、冷却水ポンプ3、換気ファン3、集じん機1、純水製造装置1）。整備中・停止・廃止の設備を1台ずつ含む |
+| 点検票 | 設備種別ごとに5種類（使用中）＋エアコンプレッサーの次の版の下書き |
+| 予定・点検 | 約150件。コンプレッサー・ポンプは平日毎日（inspector1・inspector2）、換気ファン・集じん機・純水装置は週1回（inspector3） |
+| 状態 | 承認済み、承認待ち（直近3日）、差戻し中2件、期限切れの未実施2件、今日の入力途中・完了、今後の予定、取消済み1件 |
+| 異常・写真 | 異常は約1割。異常の項目と一部の外観にサンプル写真（コンプレッサー・ポンプ・換気ファン）約20枚 |
+| 操作履歴 | 予定作成・開始・完了・差戻し・承認・写真追加を、実際の日時で記録（約400件） |
+
+サンプル写真は `backend/src/FacilityInspection.Infrastructure/Seed/SamplePhotos/` の6枚（「Sample」の透かし入り）。公開する場合は、写り込んでいるメーカー名・ロゴの扱いを確認してから使う。
 
 ローカル DB（Docker）に A5:SQL Mk-2 などで接続する場合：Host `127.0.0.1` / Port `15432` / Database `facility_inspection_db`
 
@@ -82,14 +104,16 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 5. 画像のストレージ管理、同時編集、認可、監査、運用復旧をWeb用に追加。
 6. Avalonia ViewModel/Viewsは直接移植せず、Next.js画面とAPIの責務へ再配置。
 
-## 推奨初期作業
+## 進め方と進捗
 
-1. 新GitHubリポジトリ `facility-inspection-web` を作成（未作成）。
-2. このパッケージの`docs/design/`を新リポジトリへ配置。
-3. `backend/`に4層の.NETソリューション、`frontend/`にNext.jsを作成。
-4. テーブル仕様とモデルの最終照合を行い、PostgreSQL初期Migrationを作成。
-5. 認証→マスタ→予定→点検→承認→写真→運用の順に構築。
-6. 動作デモ、設計書、CI、VPS公開を確認してからGitHub Profileのピンを切り替える。
+1. ~~新リポジトリ `facility-inspection-web` に設計書を配置~~（済）
+2. ~~`backend/` に4層の .NET ソリューション、`frontend/` に Next.js を作成~~（済）
+3. ~~PostgreSQL 初期 Migration~~（済）
+4. ~~認証→マスタ→予定→点検→承認→写真→運用の API~~（済）
+5. ~~フロントエンド（点検担当・管理者の全画面）とローカルでの動作確認~~（済）
+6. ~~デモデータの整備（ロール別パスワード、約6週間分の点検、サンプル写真）~~（済）
+7. 本番配備：API の Dockerfile、本番 compose、Nginx、VPS 用バックアップ、GitHub Actions（未着手）
+8. VPS 公開・動作デモを確認してから GitHub Profile のピンを切り替える
 
 ### 注意
 
