@@ -1,5 +1,7 @@
 # Facility Inspection Web
 
+[![CI](https://github.com/fewioaghwrao/facility-inspection-web/actions/workflows/ci.yml/badge.svg)](https://github.com/fewioaghwrao/facility-inspection-web/actions/workflows/ci.yml)
+
 設計書 v0.3（作成日：2026-11-21／更新：2026-11-26）
 
 ## 位置付け
@@ -42,6 +44,18 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 ```
 
 `npm run dev` は各画面を**最初に開いたときにその場でコンパイル**するため、初回だけ数秒かかる（2回目以降は速い）。本番に近い速さを確かめるときは `npm run build` のあと `npm start` で起動する。
+
+### CI（GitHub Actions）
+
+`.github/workflows/ci.yml`。Pull Request、`main` への push、手動実行（Actions タブの Run workflow）で動く。3つのジョブは並列に実行される。
+
+| ジョブ | 内容 |
+|---|---|
+| Backend | restore → Release ビルド → 単体テスト → 統合テスト（Testcontainers で PostgreSQL 16 を一時起動）→ Migration の整合チェック（`dotnet ef migrations has-pending-model-changes`）。テスト結果（.trx）は Artifacts に14日保存 |
+| Frontend | `npm ci` → lint → 型チェック（`next typegen` で型を生成してから `tsc`）→ テスト → ビルド |
+| 依存パッケージの脆弱性 | NuGet（推移的な依存を含む）と npm（本番用のみ）の既知の脆弱性。High / Critical があれば失敗 |
+
+本番用 Docker イメージのビルド確認は、本番用の Docker 構成を作るときに追加する。
 
 ### テスト用ログイン（ローカル専用）
 
@@ -112,8 +126,10 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 4. ~~認証→マスタ→予定→点検→承認→写真→運用の API~~（済）
 5. ~~フロントエンド（点検担当・管理者の全画面）とローカルでの動作確認~~（済）
 6. ~~デモデータの整備（ロール別パスワード、約6週間分の点検、サンプル写真）~~（済）
-7. 本番配備：API の Dockerfile、本番 compose、Nginx、VPS 用バックアップ、GitHub Actions（未着手）
-8. VPS 公開・動作デモを確認してから GitHub Profile のピンを切り替える
+7. CI（GitHub Actions：ビルド・テスト・Migration 整合・脆弱性チェック）（作成済み。GitHub 上での初回実行で確認する）
+8. テストの拡充：認証まわり、管理者向け API、入力の境界値、画面の通しテスト（未着手）
+9. 本番配備：API・フロントの Dockerfile、本番 compose、Nginx、VPS 用バックアップ（未着手）
+10. VPS 公開・動作デモを確認してから GitHub Profile のピンを切り替える
 
 ### 注意
 

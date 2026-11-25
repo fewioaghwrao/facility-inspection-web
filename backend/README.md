@@ -332,8 +332,7 @@ backend/
 
 ## 次のステップ
 
-業務 API（要件定義書 4章）とフロントエンドがそろい、ローカルでの動作確認とデモデータの整備も済んだ。残りは本番配備：
+業務 API（要件定義書 4章）とフロントエンドがそろい、ローカルでの動作確認とデモデータの整備も済んだ。残りは本番配備（CI はルートの README「CI」を参照）：
 
 1. API の Dockerfile、本番 compose（既存 PostgreSQL・Nginx と接続）
 2. VPS 用バックアップスクリプト（`manifest.json` を出力）と復元訓練
-3. GitHub Actions（build / test / Migration 整合チェック）
