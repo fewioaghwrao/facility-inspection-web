@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@/lib/api/types";
 
 // 画面遷移と認証状態はモックにして、RequireRole の振り分けだけを確かめる
@@ -15,12 +15,11 @@ vi.mock("@/features/auth/AuthProvider", () => ({
   homePathFor: (role: string | null) => (role === "MaintenanceManager" ? "/admin" : "/member"),
 }));
 
-const { RequireRole } = await import("@/features/auth/RequireRole");
+const { RequireRole } = await import("./RequireRole");
 
 const inspector: Me = { operatorId: "o1", loginId: "inspector1", displayName: "点検 太郎", role: "Inspector" };
 
 beforeEach(() => replace.mockReset());
-afterEach(() => cleanup());
 
 describe("RequireRole", () => {
   it("同じロールなら中身を表示し、移動しない", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dayOfWeek, formatDateJa, todayInBusinessZone } from "@/lib/format";
+import { addDays, dayOfWeek, formatDateJa, todayInBusinessZone } from "./format";
 
 describe("業務日（Asia/Tokyo）", () => {
   it("UTC 15:00 以降は日本では翌日", () => {

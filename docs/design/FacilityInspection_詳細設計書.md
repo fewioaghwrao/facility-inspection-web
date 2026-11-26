@@ -69,7 +69,7 @@ frontend/
   components/
   features/{auth,equipment,inspections,schedules,templates,operators,audit}/
   lib/api/
-  tests/
+  e2e/                     # Playwright（単体・部品テストは対象ファイルの隣に *.test.ts(x)）
 ```
 
 **参照方向**：Domainは外部層に依存しない。ApplicationはDomainと抽象に依存。Infrastructureは抽象を実装し、Api起動時にDI登録する。FrontはHTTP契約のみを知る。業務判断をReactへ分散しない。
@@ -940,7 +940,7 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 
 ### 15.4 Frontend/E2E
 
-**実装（v0.4）**：部品テストは `frontend/tests/*.test.tsx`（Vitest＋Testing Library：パスワード表示切替、ページ送り、状態表示、確認Dialog、点検項目の入力と異常表示、画面の振り分け）。E2Eは `frontend/e2e/`（Playwright、Chromium）で、テストごとに専用の設備・予定をAPIで作ってから次を画面で操作する：①担当者が開始（確認あり）→入力（基準外で異常表示）→完了→ログアウト確認、管理者が差戻し、担当者が理由を見て修正・再完了、管理者が承認 ②誤開始の取消 ③ログイン失敗の案内とパスワード表示切替。写真のアップロードとスマートフォン幅のE2Eは未実装。
+**実装（v0.4）**：部品テストは対象ファイルの隣の `*.test.tsx`（Vitest＋Testing Library。1部品1ファイル：パスワード表示切替、ページ送り、状態表示、確認Dialog、点検項目の入力と異常表示、画面の振り分け）。E2Eは `frontend/e2e/`（Playwright、Chromium）で、テストごとに専用の設備・予定をAPIで作ってから次を画面で操作する：①担当者が開始（確認あり）→入力（基準外で異常表示）→完了→ログアウト確認、管理者が差戻し、担当者が理由を見て修正・再完了、管理者が承認 ②誤開始の取消 ③ログイン失敗の案内とパスワード表示切替。写真のアップロードとスマートフォン幅のE2Eは未実装。
 
 - 管理者ログイン→設備/テンプレート確認→予定登録→担当者ログイン→開始→入力/写真→下書き→再開→完了→管理者承認。
 - 完了後に差戻しと承認を両方実行できないこと、差戻しからの再開を別シナリオで試験。
