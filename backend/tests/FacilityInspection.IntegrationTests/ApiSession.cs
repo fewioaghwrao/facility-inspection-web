@@ -54,6 +54,23 @@ public sealed class ApiSession(HttpClient client)
         return await client.SendAsync(request);
     }
 
+    /// <summary>このセッションの CSRF トークンを取得する（Cookie も更新される）。</summary>
+    public async Task<string> GetCsrfTokenAsync()
+        => (await client.GetFromJsonAsync<CsrfResponse>("/api/v1/auth/csrf", Json))!.Token;
+
+    /// <summary>指定した CSRF トークンで送る（別セッション・ログイン前のトークンの検証用）。</summary>
+    public async Task<HttpResponseMessage> SendWithTokenAsync(HttpMethod method, string url, object? body, string token)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body, options: Json);
+        }
+
+        request.Headers.Add("X-CSRF-TOKEN", token);
+        return await client.SendAsync(request);
+    }
+
     public static async Task<T> ReadAsync<T>(HttpResponseMessage response, HttpStatusCode expected)
     {
         var text = await response.Content.ReadAsStringAsync();

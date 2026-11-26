@@ -37,7 +37,25 @@ npm run dev                          # http://localhost:3000
 | `npm run build` / `npm start` | 本番ビルド／起動 |
 | `npm run lint` | ESLint（eslint-config-next） |
 | `npm run typecheck` | TypeScript の型チェック |
-| `npm test` | Vitest（API クライアント・異常判定・日付・下書き本文の単体テスト） |
+| `npm test` | Vitest。関数（API クライアント・異常判定・日付・下書き本文）と部品（パスワード表示切替、ページ送り、状態表示、確認ダイアログ、点検項目の入力、画面の振り分け） |
+| `npm run e2e` | Playwright の画面の通しテスト（下記） |
+
+### E2E（`e2e/`）
+
+実際のバックエンド（デモデータ投入済み）に対して、ブラウザで点検の流れを通す。テストごとに専用の設備・予定を API で作るので、デモデータの内容は変わらない（テスト用の工場・設備・点検が増える）。
+
+```powershell
+# 初回のみ：ブラウザを入れる
+npx playwright install chromium
+# バックエンド（http://localhost:5080）と npm run dev を起動した状態で
+npm run e2e
+```
+
+- 担当者が開始（確認あり）→ 入力（基準外で「異常」表示）→ 完了 → ログアウト確認、管理者が差戻し、担当者が修正・再完了、管理者が承認
+- 誤って開始した点検の取消
+- ログイン失敗の案内とパスワードの表示切替
+
+フロントが起動していなければ `npm start` で起動する（先に `npm run build` が必要）。失敗したときは `playwright-report/` に画面の記録が残る。
 
 ## 構成
 

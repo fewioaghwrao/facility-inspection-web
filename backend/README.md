@@ -41,6 +41,13 @@ dotnet test
 dotnet test tests/FacilityInspection.UnitTests
 ```
 
+| テスト | 主な内容 |
+|---|---|
+| UnitTests（87件） | 状態遷移、異常判定、マスタの規則、入力の境界値（文字数の上限ちょうど／+1、空白、numeric(18,4)） |
+| IntegrationTests（47件） | 点検・予定・写真・マスタの各 API、認証（ログイン失敗の文言、ロック、CSRF、ログアウト、再設定・ロール変更でのセッション失効、回数制限、Cookie 属性）、ダッシュボード集計、操作履歴の絞り込み、デモデータ |
+
+統合テストは1つの API ホストと PostgreSQL を全テストで共有し、順に実行する。データはテストごとに新しい設備・担当者を作って使い、デモユーザーの状態（ロックなど）は変えない。
+
 ### Swagger UI（開発時のみ）
 
 API 起動後に <http://localhost:5080/swagger> を開く（`--launch-profile http` なら自動で開く）。OpenAPI 定義は `/openapi/v1.json`。
