@@ -80,8 +80,11 @@ frontend/
 │   ├── format.ts      # 業務日（Asia/Tokyo）・日付表示
 │   ├── judge.ts       # 画面表示用の異常判定・数値入力の解釈・範囲ゲージ
 │   ├── status.ts / equipment.ts / labels.ts   # 状態・設備種別・ロール・操作種別などの表示名
-└── tests/             # Vitest
+├── e2e/               # Playwright（画面の通しテスト）
+└── vitest.setup.ts    # 部品テストの共通準備（片付け、<dialog> の補い）
 ```
+
+単体・部品テストは対象ファイルの隣に `〇〇.test.ts(x)` で置く（例：`components/PasswordInput.tsx` と `components/PasswordInput.test.tsx`）。1つの部品・モジュールに1つのテストファイルとし、テストの無いファイルが一覧で分かるようにする。
 
 ## 実装済みの画面
 

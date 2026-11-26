@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest, buildUrl, resetCsrfToken } from "@/lib/api/client";
-import { ApiError, errorMessage } from "@/lib/api/errors";
+import { apiRequest, buildUrl, resetCsrfToken } from "./client";
+import { ApiError, errorMessage } from "./errors";
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

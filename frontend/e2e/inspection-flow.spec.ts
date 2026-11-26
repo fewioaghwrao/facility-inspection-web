@@ -15,10 +15,10 @@ test("点検担当が入力・完了し、管理者が差戻し → 修正 → �
   await expect(page).toHaveURL(new RegExp(`/member/inspections/${inspectionId}$`));
 
   // 入力：吐出圧力 0.85 は基準（0.60～0.80）外なので入力中に「異常」が出る
-  await item(page, "外観・異音").getByRole("radio", { name: "正常" }).click();
+  await item(page, "外観・異音").getByRole("radio", { name: "正常", exact: true }).click();
   await item(page, "吐出圧力").getByRole("textbox", { name: "吐出圧力" }).fill("0.85");
   await expect(item(page, "吐出圧力").getByText("異常")).toBeVisible();
-  await item(page, "ドレン排出").getByRole("radio", { name: "実施" }).click();
+  await item(page, "ドレン排出").getByRole("radio", { name: "実施", exact: true }).click();
 
   await page.getByRole("button", { name: "完了する" }).click();
   await page.getByRole("dialog", { name: "点検を完了しますか？" }).getByRole("button", { name: "完了する" }).click();
@@ -81,6 +81,6 @@ test("ログイン失敗は共通の案内、パスワードは表示を切り�
   await page.getByRole("button", { name: "表示" }).click();
   await expect(page.locator("#password")).toHaveAttribute("type", "text");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("ログインIDまたはパスワードが正しくありません。");
+  await expect(page.getByRole("alert").filter({ hasText: "ログインIDまたはパスワードが正しくありません。" })).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
 });

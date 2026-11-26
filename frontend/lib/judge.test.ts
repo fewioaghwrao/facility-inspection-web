@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gaugePosition, parseNumericInput, previewAbnormal } from "@/lib/judge";
+import { gaugePosition, parseNumericInput, previewAbnormal } from "./judge";
 
 describe("previewAbnormal（サーバーと同じ規則）", () => {
   it.each([

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InspectionResult } from "@/lib/api/types";
-import { buildDraftItems, missingRequired, sameValues, valuesFromResults } from "@/features/inspections/values";
+import { buildDraftItems, missingRequired, sameValues, valuesFromResults } from "./values";
 
 const base = { unit: null, minimumValue: null, maximumValue: null, checkValue: null, numericValue: null, textValue: null, isAbnormal: false, comment: null, photos: [] };
 const results: InspectionResult[] = [
