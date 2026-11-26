@@ -110,6 +110,100 @@ jobs:
       - name: Build
         run: npm run build
 
+  # 実際の API（PostgreSQL・デモデータ）とフロントを起動し、ブラウザで点検の流れを通す（詳細設計書 15.4）
+  e2e:
+    name: E2E（画面の通しテスト）
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: facility_inspection_db
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # appsettings.Development.json（デモデータ投入が有効）を使い、接続先だけ CI の PostgreSQL に向ける
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__FacilityDb: Host=127.0.0.1;Port=5432;Database=facility_inspection_db;Username=postgres;Password=postgres
+      FACILITY_MIGRATOR_CONNECTION: Host=127.0.0.1;Port=5432;Database=facility_inspection_db;Username=postgres;Password=postgres
+      RateLimiting__LoginPermitPerMinute: "100"
+      API_ORIGIN: http://127.0.0.1:5080
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+
+      - name: NuGet キャッシュ
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj', 'backend/.config/dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: API のビルド
+        working-directory: backend
+        run: |
+          dotnet tool restore
+          dotnet build src/FacilityInspection.Api --configuration Release
+
+      - name: Migration とデモデータ
+        working-directory: backend
+        run: |
+          dotnet ef database update --project src/FacilityInspection.Infrastructure --startup-project src/FacilityInspection.Api --configuration Release --no-build
+          dotnet run --project src/FacilityInspection.Api --configuration Release --no-build --no-launch-profile -- --seed-demo
+
+      - name: API の起動
+        working-directory: backend
+        env:
+          ASPNETCORE_URLS: http://127.0.0.1:5080
+        run: |
+          nohup dotnet run --project src/FacilityInspection.Api --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5080/health/ready > /dev/null; then echo "API ready"; exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+
+      - name: フロントのビルドとブラウザの準備
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+
+      - name: E2E
+        working-directory: frontend
+        run: npm run e2e
+
+      - name: 失敗時の記録を保存
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            ${{ runner.temp }}/api.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   audit:
     name: 依存パッケージの脆弱性チェック
     runs-on: ubuntu-latest

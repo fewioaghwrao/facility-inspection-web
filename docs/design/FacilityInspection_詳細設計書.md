@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.3（デモデータの整備を反映） |
+| 文書版 | 0.4（テストの拡充を反映） |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-11-26 |
+| 更新日 | 2026-11-27 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
 | 開発対象 | Facility Inspection Web新規リポジトリ |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
@@ -891,6 +891,9 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | D-10 | 同一テンプレート項目IDを二重送信 | 422 |
 | D-11 | 未入力の初回開始で開始取消 | `NotStarted`、実施者・開始日時・結果なし、再開始可能 |
 | D-12 | 入力保存後／差戻し再開後に開始取消 | 拒否 |
+| D-13 | 各マスタ・予定・写真・結果の文字数：上限ちょうど／上限+1 | 受付／422。上限はドメインの定数から取る |
+| D-14 | 必須項目が空・空白のみ、任意項目が空白のみ | 拒否／null として保存。前後の空白は文字数に数えない |
+| D-15 | 数値 numeric(18,4) の最大値・整数部15桁・小数部5桁、未定義の列挙値、負の表示順、下限＝上限 | 受付・拒否・拒否・拒否・拒否・受付 |
 
 ### 15.2 PostgreSQL統合
 
@@ -923,8 +926,21 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | API-09 | 写真保存途中にDB/FS障害 | 不整合を記録・再調整可能 |
 | API-10 | 承認・差戻し同時実行 | 片方のみ成功 |
 | API-11 | 開始取消（古いRevision／管理者／入力保存後） | 409 `stale_revision`／403／409 `invalid_transition`。正常時は監査`InspectionStartCancel`を記録 |
+| API-12 | ログイン失敗（存在しない・パスワード違い・無効） | すべて同じ401と文言 |
+| API-13 | 5回失敗でロック、正しいパスワードでも拒否 | 401。管理者のパスワード再設定で解除。失敗は監査に残る（理由 `locked_out`） |
+| API-14 | 別セッション・ログイン前・不正なCSRFトークン | 400 `csrf_invalid`（ログイン自体もトークン必須） |
+| API-15 | ログアウト | CSRF必須、以後401、監査にLogin/Logout |
+| API-16 | パスワード再設定・ロール変更後の既存セッション | 次のSecurityStamp検証で401（テストは間隔0で確認） |
+| API-17 | ログインの回数制限超過 | 429 `rate_limited`。ログイン以外は対象外 |
+| API-18 | 認証Cookie・CSRF Cookie の属性 | HttpOnly、SameSite=Lax／Strict、永続化しない |
+| API-19 | 形式エラー（必須欠落、長すぎるログインID、列挙型の数値指定） | 400 |
+| ADM-T1 | ダッシュボード：予定2件→開始→完了（異常1）→承認・差戻し | 当日内訳・進捗率・承認待ち・差戻し・異常件数・推移が各段階で一致 |
+| ADM-T2 | 操作履歴：期間・操作者・並び順・ページ送り・入力チェック | 条件どおり、ページは重ならない、from>to・pageSize 101・page 0 は422 |
+| ADM-T3 | 異常一覧・承認待ち一覧 | 完了した点検の異常が出る。承認待ちは完了の古い順 |
 
 ### 15.4 Frontend/E2E
+
+**実装（v0.4）**：部品テストは `frontend/tests/*.test.tsx`（Vitest＋Testing Library：パスワード表示切替、ページ送り、状態表示、確認Dialog、点検項目の入力と異常表示、画面の振り分け）。E2Eは `frontend/e2e/`（Playwright、Chromium）で、テストごとに専用の設備・予定をAPIで作ってから次を画面で操作する：①担当者が開始（確認あり）→入力（基準外で異常表示）→完了→ログアウト確認、管理者が差戻し、担当者が理由を見て修正・再完了、管理者が承認 ②誤開始の取消 ③ログイン失敗の案内とパスワード表示切替。写真のアップロードとスマートフォン幅のE2Eは未実装。
 
 - 管理者ログイン→設備/テンプレート確認→予定登録→担当者ログイン→開始→入力/写真→下書き→再開→完了→管理者承認。
 - 完了後に差戻しと承認を両方実行できないこと、差戻しからの再開を別シナリオで試験。
@@ -947,7 +963,7 @@ Pull Request
 
 実装の形が固まるまではテストケースとCIの段階追加を許容するが、VPS公開前に認可・制約・Migration・写真の重要経路を必須ゲートとする。
 
-**実装（v0.3）**：`.github/workflows/ci.yml`。Backend（Release build、単体、統合〔Testcontainers〕、`has-pending-model-changes`）、Frontend（lint、`next typegen`＋`tsc`、Vitest、build）、依存パッケージの脆弱性（NuGet・npm本番依存、High/Critical で失敗）を並列実行。E2E smoke と本番イメージのビルド確認は未実装。
+**実装（v0.3／v0.4）**：`.github/workflows/ci.yml`。Backend（Release build、単体、統合〔Testcontainers〕、`has-pending-model-changes`）、Frontend（lint、`next typegen`＋`tsc`、Vitest、build）、依存パッケージの脆弱性（NuGet・npm本番依存、High/Critical で失敗）を並列実行。BackendとFrontendが通ったあとにE2E（PostgreSQLのサービスコンテナにMigration・デモデータを入れ、APIとフロントを起動してPlaywright）を実行する。本番イメージのビルド確認は未実装。
 
 ## 16. 旧Desktop版との対応表
 
@@ -1016,6 +1032,7 @@ Pull Request
 | 0.1 | 2026-11-21 | Desktop版3文書を参照し、Web版のDB/API/クラス/認証/写真/運用/試験の詳細案を作成 |
 | 0.2 | 2026-11-24 | 開始取消（3.2・3.3・6.3.1・7.2・8.1・11・12・15・17）、ログアウト確認とパスワード表示切替（11.1・11.2・15.4）、バックアップ状態画面の廃止（7.2・17）、ローカルDB接続先とSQLログ（5.2） |
 | 0.3 | 2026-11-26 | デモデータ投入（2章の配置、14.3設定項目、14.6新設、15.2 DB-11）、CIの実装状況（15.5） |
+| 0.4 | 2026-11-27 | テストの拡充：境界値（D-13～15）、認証・セッション・CSRF・レート制限（API-12～19）、管理者API（ADM-T1～3）、部品テストとE2Eの実装（15.4）、CIのE2Eジョブ（15.5） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>

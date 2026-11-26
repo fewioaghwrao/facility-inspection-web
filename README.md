@@ -10,7 +10,7 @@
 
 設計は**添付されたDesktop版の3設計書**と、合意したWeb全面移行・PostgreSQL・VPS運用を基礎にしています。
 
-**現在の状況（2026-11-26）**：バックエンド（要件定義書4章の業務API）とフロントエンド（点検担当・管理者の全画面）を実装し、ローカル（Docker の PostgreSQL）で動作を確認済み。テストは単体＋統合で82件。本番（VPS）への配置は未着手。設計書は実装・動作確認の結果に合わせて改版している（各文書末尾の変更履歴を参照）。
+**現在の状況（2026-11-27）**：バックエンド（要件定義書4章の業務API）とフロントエンド（点検担当・管理者の全画面）を実装し、ローカル（Docker の PostgreSQL）で動作を確認済み。テストはバックエンド（単体＋統合）134件、フロントエンド（関数・部品）41件、E2E 3件。本番（VPS）への配置は未着手。設計書は実装・動作確認の結果に合わせて改版している（各文書末尾の変更履歴を参照）。
 
 ## ファイル
 
@@ -47,12 +47,13 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 
 ### CI（GitHub Actions）
 
-`.github/workflows/ci.yml`。Pull Request、`main` への push、手動実行（Actions タブの Run workflow）で動く。3つのジョブは並列に実行される。
+`.github/workflows/ci.yml`。Pull Request、`main` への push、手動実行（Actions タブの Run workflow）で動く。Backend・Frontend・脆弱性チェックは並列に実行される。
 
 | ジョブ | 内容 |
 |---|---|
 | Backend | restore → Release ビルド → 単体テスト → 統合テスト（Testcontainers で PostgreSQL 16 を一時起動）→ Migration の整合チェック（`dotnet ef migrations has-pending-model-changes`）。テスト結果（.trx）は Artifacts に14日保存 |
 | Frontend | `npm ci` → lint → 型チェック（`next typegen` で型を生成してから `tsc`）→ テスト → ビルド |
+| E2E | Backend・Frontend が通ったあと。PostgreSQL（サービスコンテナ）に Migration・デモデータを入れ、API とフロントを起動して Playwright で点検の流れを通す。失敗時はレポート・画面の記録・API ログを Artifacts に保存 |
 | 依存パッケージの脆弱性 | NuGet（推移的な依存を含む）と npm（本番用のみ）の既知の脆弱性。High / Critical があれば失敗 |
 
 本番用 Docker イメージのビルド確認は、本番用の Docker 構成を作るときに追加する。
@@ -127,7 +128,7 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 5. ~~フロントエンド（点検担当・管理者の全画面）とローカルでの動作確認~~（済）
 6. ~~デモデータの整備（ロール別パスワード、約6週間分の点検、サンプル写真）~~（済）
 7. CI（GitHub Actions：ビルド・テスト・Migration 整合・脆弱性チェック）（作成済み。GitHub 上での初回実行で確認する）
-8. テストの拡充：認証まわり、管理者向け API、入力の境界値、画面の通しテスト（未着手）
+8. テストの拡充：認証まわり、管理者向け API、入力の境界値、部品テスト、画面の通しテスト（E2E）（作成済み。GitHub 上での初回実行で確認する）
 9. 本番配備：API・フロントの Dockerfile、本番 compose、Nginx、VPS 用バックアップ（未着手）
 10. VPS 公開・動作デモを確認してから GitHub Profile のピンを切り替える
 
