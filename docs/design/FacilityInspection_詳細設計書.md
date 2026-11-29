@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.4（テストの拡充を反映） |
+| 文書版 | 0.5（リリース前の必須テストと網羅率の測定を反映） |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-11-27 |
+| 更新日 | 2026-11-30 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
 | 開発対象 | Facility Inspection Web新規リポジトリ |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
@@ -902,11 +902,11 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | DB-01 | 空DBにMigration | テーブル/Index/FK構築成功 |
 | DB-02 | 同設備同日の有効予定を2件同時登録 | 片方だけ成功、片方409 |
 | DB-03 | 取消後の同設備同日再作成 | 成功 |
-| DB-04 | ScheduleにInspectionを2件 | UNIQUE違反 |
-| DB-05 | 同一Inspection/TemplateItemのResultを2件 | UNIQUE違反 |
+| DB-04 | ScheduleにInspectionを2件 | UNIQUE違反（`ux_inspections_schedule`）。アプリを通さずDBへ直接追加して確認 |
+| DB-05 | 同一Inspection/TemplateItemのResultを2件 | UNIQUE違反（`ux_results_inspection_item`）。既存の行をSQLで複製して確認 |
 | DB-06 | 古いRevisionで下書き | 409、先行更新が維持される |
-| DB-07 | 完了直前に他端末が写真追加 | 古いRevisionの完了を拒否 |
-| DB-08 | 監査書込失敗 | 業務変更もロールバック |
+| DB-07 | 完了直前に他端末が写真追加 | 古いRevisionの完了を409で拒否し実施中のまま。読み直したRevisionなら完了でき写真も残る |
+| DB-08 | 監査書込失敗 | 業務変更もロールバック。テストは対象の点検の完了の監査だけを失敗させるトリガーで確認（500、内部情報は返さない、状態・Revisionは元のまま） |
 | DB-09 | テンプレート新版発行 | 旧予定が旧版を参照し続ける |
 | DB-10 | 未実施検索 | NotStarted行あり・Inspection欠損の両方を取得 |
 | DB-11 | デモデータ投入後のDB | 全状態の点検、異常結果、取消済み予定、Readyの写真がある。写真をAPIから取得でき、ロール別パスワードでログインでき、無効な担当者はログインできない |
@@ -918,7 +918,7 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | API-01 | 匿名がGET `/inspections` | 401 |
 | API-02 | Inspectorが管理API | 403 |
 | API-03 | Inspectorが他人の点検へアクセス | 404相当 |
-| API-04 | 期限切れCookieでPOST | 401 |
+| API-04 | 期限切れCookieでPOST | 401（参照も更新も）。期限の直前は利用可。テストは時計を進めて確認 |
 | API-05 | Cookie認証でCSRFトークンなしの更新 | 拒否 |
 | API-06 | 成功ログイン後の無効化 | 次回検証時アクセス拒否 |
 | API-07 | 画像でないファイルを写真APIへ送信 | 4xxで拒否 |
@@ -962,6 +962,8 @@ Pull Request
 ```
 
 実装の形が固まるまではテストケースとCIの段階追加を許容するが、VPS公開前に認可・制約・Migration・写真の重要経路を必須ゲートとする。
+
+**網羅率（v0.5）**：Backend は coverlet（単体＋統合）を ReportGenerator でまとめ、Frontend は Vitest（v8）で測る。どちらも CI のジョブ概要（Summary）に表を出し、HTML のレポートを Artifacts に保存する。基準値による失敗はまだ設けない（現状を把握してから決める）。E2E の実行分は網羅率に含めない。
 
 **実装（v0.3／v0.4）**：`.github/workflows/ci.yml`。Backend（Release build、単体、統合〔Testcontainers〕、`has-pending-model-changes`）、Frontend（lint、`next typegen`＋`tsc`、Vitest、build）、依存パッケージの脆弱性（NuGet・npm本番依存、High/Critical で失敗）を並列実行。BackendとFrontendが通ったあとにE2E（PostgreSQLのサービスコンテナにMigration・デモデータを入れ、APIとフロントを起動してPlaywright）を実行する。本番イメージのビルド確認は未実装。
 
@@ -1033,6 +1035,7 @@ Pull Request
 | 0.2 | 2026-11-24 | 開始取消（3.2・3.3・6.3.1・7.2・8.1・11・12・15・17）、ログアウト確認とパスワード表示切替（11.1・11.2・15.4）、バックアップ状態画面の廃止（7.2・17）、ローカルDB接続先とSQLログ（5.2） |
 | 0.3 | 2026-11-26 | デモデータ投入（2章の配置、14.3設定項目、14.6新設、15.2 DB-11）、CIの実装状況（15.5） |
 | 0.4 | 2026-11-27 | テストの拡充：境界値（D-13～15）、認証・セッション・CSRF・レート制限（API-12～19）、管理者API（ADM-T1～3）、部品テストとE2Eの実装（15.4）、CIのE2Eジョブ（15.5） |
+| 0.5 | 2026-11-30 | リリース前の必須テスト（DB-04/05/07/08、API-04）の実装、網羅率の測定（15.5） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>

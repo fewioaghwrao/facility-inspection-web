@@ -15,7 +15,7 @@ using static FacilityInspection.IntegrationTests.ApiSession;
 namespace FacilityInspection.IntegrationTests;
 
 /// <summary>
-/// 認証・セッション・CSRF・レート制限（要件定義書 5.5、詳細設計書 10 章、API-04～06）。
+/// 認証・セッション・CSRF・レート制限（要件定義書 5.5、詳細設計書 10 章、API-05・06・12～19）。期限切れ Cookie（API-04）は ReleaseGateTests。
 /// 担当者はテストごとに新しく作り、デモユーザーのロック状態などに影響を与えない。
 /// </summary>
 [Collection(ApiCollection.Name)]
