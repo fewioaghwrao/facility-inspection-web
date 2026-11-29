@@ -6,6 +6,7 @@ import { scheduleApi, type ScheduleInput } from "@/lib/api/endpoints";
 import type { DateString, Schedule } from "@/lib/api/types";
 import { equipmentTypeMeta } from "@/lib/equipment";
 import { Field, fieldError, FormDialog, nullIfBlank } from "@/components/FormDialog";
+import { initialScheduleDate, templateAfterEquipmentChange, templatesFor } from "./scheduleForm";
 import { useActiveTemplateOptions, useInServiceEquipmentOptions, useInspectorOptions } from "./useSiteOptions";
 
 /**
@@ -51,7 +52,7 @@ function Inner({
   const templates = useActiveTemplateOptions();
   const inspectors = useInspectorOptions();
   const [form, setForm] = useState({
-    scheduledDate: schedule?.scheduledDate ?? (defaultDate < today ? today : defaultDate),
+    scheduledDate: schedule?.scheduledDate ?? initialScheduleDate(defaultDate, today),
     equipmentId: schedule?.equipmentId ?? "",
     inspectionTemplateId: schedule?.inspectionTemplateId ?? "",
     assignedOperatorId: schedule?.assignedOperatorId ?? "",
@@ -59,7 +60,7 @@ function Inner({
   });
 
   const equipment = equipments.data?.items.find((e) => e.id === form.equipmentId);
-  const matchingTemplates = (templates.data?.items ?? []).filter((t) => !equipment || t.equipmentType === equipment.equipmentType);
+  const matchingTemplates = templatesFor(templates.data?.items ?? [], equipment);
 
   const save = useMutation({
     mutationFn: () => {
@@ -97,17 +98,10 @@ function Inner({
           value={form.equipmentId}
           onChange={(e) => {
             const next = equipments.data?.items.find((x) => x.id === e.target.value);
-            const current = templates.data?.items.find((t) => t.id === form.inspectionTemplateId);
             setForm((f) => ({
               ...f,
               equipmentId: e.target.value,
-              // 設備種別が変わったら合わない点検票の選択を外す。合う有効版が1つならそれを選ぶ
-              inspectionTemplateId:
-                current && next && current.equipmentType === next.equipmentType
-                  ? f.inspectionTemplateId
-                  : (templates.data?.items.filter((t) => next && t.equipmentType === next.equipmentType) ?? []).length === 1
-                    ? templates.data!.items.find((t) => next && t.equipmentType === next.equipmentType)!.id
-                    : "",
+              inspectionTemplateId: templateAfterEquipmentChange(templates.data?.items ?? [], f.inspectionTemplateId, next),
             }));
           }}
         >
