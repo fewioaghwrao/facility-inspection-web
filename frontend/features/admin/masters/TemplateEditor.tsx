@@ -6,41 +6,16 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { templateApi } from "@/lib/api/endpoints";
 import { errorMessage } from "@/lib/api/errors";
-import type { InputType, TemplateDetail, TemplateItemInput } from "@/lib/api/types";
+import type { InputType, TemplateDetail } from "@/lib/api/types";
 import { equipmentTypeMeta } from "@/lib/equipment";
-import { formatDateTimeJa, formatNumber } from "@/lib/format";
-import { parseNumericInput } from "@/lib/judge";
+import { formatDateTimeJa } from "@/lib/format";
 import { inputTypeLabels, inputTypes } from "@/lib/labels";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GuardedLink } from "@/components/GuardedLink";
 import { useDirtyFlag } from "@/components/NavigationGuard";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import { TemplateStateBadge } from "./TemplateStateBadge";
-
-interface Row {
-  key: string;
-  itemName: string;
-  inputType: InputType;
-  unit: string;
-  min: string;
-  max: string;
-  isRequired: boolean;
-  isActive: boolean;
-  description: string;
-}
-
-const toRows = (t: TemplateDetail): Row[] =>
-  t.items.map((i) => ({
-    key: i.id,
-    itemName: i.itemName,
-    inputType: i.inputType,
-    unit: i.unit ?? "",
-    min: i.minimumValue === null ? "" : String(i.minimumValue),
-    max: i.maximumValue === null ? "" : String(i.maximumValue),
-    isRequired: i.isRequired,
-    isActive: i.isActive,
-    description: i.description ?? "",
-  }));
+import { buildTemplateItems, emptyRow, inputTypePatch, moveRow, rangeLabel, toRows, type TemplateRow as Row } from "./templateRows";
 
 /** 点検票の編集（下書き）と、公開済み版の閲覧・新版作成・有効切替（WEB-ADM-010 / 詳細設計書 6.8） */
 type Notice = { kind: "info" | "error"; text: string } | null;
@@ -84,27 +59,8 @@ function Loaded({ template: t, notice, setNotice }: { template: TemplateDetail; 
     setNotice({ kind: "error", text: errorMessage(e) });
   };
 
-  const buildItems = (): TemplateItemInput[] | null => {
-    const errors: Record<string, string> = {};
-    const items = rows.map((r, index) => {
-      const numeric = r.inputType === "Numeric";
-      const min = numeric ? parseNumericInput(r.min) : null;
-      const max = numeric ? parseNumericInput(r.max) : null;
-      if (!r.itemName.trim()) errors[r.key] = "項目名を入力してください。";
-      else if (Number.isNaN(min) || Number.isNaN(max)) errors[r.key] = "下限・上限は数値で入力してください。";
-      else if (min !== null && max !== null && min > max) errors[r.key] = "下限は上限以下にしてください。";
-      return {
-        itemName: r.itemName.trim(),
-        inputType: r.inputType,
-        unit: numeric ? r.unit.trim() || null : null,
-        minimumValue: min,
-        maximumValue: max,
-        displayOrder: index,
-        isRequired: r.isRequired,
-        isActive: r.isActive,
-        description: r.description.trim() || null,
-      };
-    });
+  const buildItems = () => {
+    const { items, errors } = buildTemplateItems(rows);
     setRowErrors(errors);
     if (Object.keys(errors).length > 0) {
       setNotice({ kind: "error", text: "入力内容に誤りがあります。赤く表示された項目を確認してください。" });
@@ -157,13 +113,7 @@ function Loaded({ template: t, notice, setNotice }: { template: TemplateDetail; 
 
   const busy = save.isPending || publish.isPending || remove.isPending || nextVersion.isPending || setActive.isPending;
   const updateRow = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const move = (index: number, delta: number) =>
-    setRows((rs) => {
-      const next = [...rs];
-      const [row] = next.splice(index, 1);
-      next.splice(index + delta, 0, row!);
-      return next;
-    });
+  const move = (index: number, delta: number) => setRows((rs) => moveRow(rs, index, delta));
 
   return (
     <div className="space-y-5 pb-24">
@@ -213,12 +163,7 @@ function Loaded({ template: t, notice, setNotice }: { template: TemplateDetail; 
               <button
                 type="button"
                 className="btn ml-auto"
-                onClick={() =>
-                  setRows((rs) => [
-                    ...rs,
-                    { key: crypto.randomUUID(), itemName: "", inputType: "NormalAbnormal", unit: "", min: "", max: "", isRequired: true, isActive: true, description: "" },
-                  ])
-                }
+                onClick={() => setRows((rs) => [...rs, emptyRow(crypto.randomUUID())])}
               >
                 項目を追加
               </button>
@@ -400,10 +345,7 @@ function ItemRow({
             id={`${id}-type`}
             className="field"
             value={r.inputType}
-            onChange={(e) => {
-              const inputType = e.target.value as InputType;
-              onChange(inputType === "Numeric" ? { inputType } : { inputType, unit: "", min: "", max: "" });
-            }}
+            onChange={(e) => onChange(inputTypePatch(e.target.value as InputType))}
           >
             {inputTypes.map((t) => (
               <option key={t} value={t}>
@@ -464,11 +406,4 @@ function ItemRow({
       )}
     </div>
   );
-}
-
-function rangeLabel(min: number | null, max: number | null, unit: string | null) {
-  if (min !== null && max !== null) return `${formatNumber(min)}～${formatNumber(max, unit)}`;
-  if (min !== null) return `${formatNumber(min, unit)} 以上`;
-  if (max !== null) return `${formatNumber(max, unit)} 以下`;
-  return unit ? `（${unit}）` : "（基準なし）";
 }
