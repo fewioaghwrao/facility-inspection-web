@@ -37,7 +37,7 @@ npm run dev                          # http://localhost:3000
 | `npm run build` / `npm start` | 本番ビルド／起動 |
 | `npm run lint` | ESLint（eslint-config-next） |
 | `npm run typecheck` | TypeScript の型チェック |
-| `npm test` | Vitest。関数（API クライアント・異常判定・日付・下書き本文）と部品（パスワード表示切替、ページ送り、状態表示、確認ダイアログ、点検項目の入力、画面の振り分け） |
+| `npm test` | Vitest。関数（API クライアント・異常判定・日付・下書き本文）と部品（パスワード表示切替、ページ送り、状態表示、確認ダイアログ、点検項目の入力、画面の振り分け、点検入力〔保存・完了・他端末更新の再読込・開始取消・差戻し〕、写真、ログアウト確認、未保存の移動確認、今日の点検、ログイン）。テストは対象の隣の `*.test.tsx`、共通の描画補助は `test-utils.tsx` |
 | `npm run test:coverage` | 網羅率つきで Vitest を実行（`coverage/index.html` に詳細） |
 | `npm run e2e` | Playwright の画面の通しテスト（下記） |
 

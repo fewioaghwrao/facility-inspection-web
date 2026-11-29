@@ -1,5 +1,6 @@
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { createElement } from "react";
+import { afterEach, vi } from "vitest";
 
 // 部品テストの共通準備（vitest.config.ts の setupFiles）
 
@@ -18,3 +19,9 @@ if (!dialog.close) {
     this.removeAttribute("open");
   };
 }
+
+// next/link は App Router の文脈が無いと動かないため、テストでは普通の <a> にする
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode } & Record<string, unknown>) =>
+    createElement("a", { href, ...rest }, children),
+}));
