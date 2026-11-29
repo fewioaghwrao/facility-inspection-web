@@ -44,7 +44,9 @@ dotnet test tests/FacilityInspection.UnitTests
 | テスト | 主な内容 |
 |---|---|
 | UnitTests（87件） | 状態遷移、異常判定、マスタの規則、入力の境界値（文字数の上限ちょうど／+1、空白、numeric(18,4)） |
-| IntegrationTests（47件） | 点検・予定・写真・マスタの各 API、認証（ログイン失敗の文言、ロック、CSRF、ログアウト、再設定・ロール変更でのセッション失効、回数制限、Cookie 属性）、ダッシュボード集計、操作履歴の絞り込み、デモデータ |
+| IntegrationTests（52件） | 点検・予定・写真・マスタの各 API、認証（ログイン失敗の文言、ロック、CSRF、ログアウト、再設定・ロール変更でのセッション失効、回数制限、Cookie 属性、期限切れ）、ダッシュボード集計、操作履歴の絞り込み、デモデータ、リリース前の必須項目（DB の UNIQUE 制約、写真追加と完了の競合、監査が書けないときのロールバック） |
+
+網羅率は `dotnet test --collect:"XPlat Code Coverage"` で各テストの `TestResults/<id>/coverage.cobertura.xml` に出る（CI ではまとめてジョブの概要に表示）。
 
 統合テストは1つの API ホストと PostgreSQL を全テストで共有し、順に実行する。データはテストごとに新しい設備・担当者を作って使い、デモユーザーの状態（ロックなど）は変えない。
 

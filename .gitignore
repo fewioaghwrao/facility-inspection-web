@@ -30,3 +30,6 @@ Thumbs.db
 
 # 作業用スナップショット
 .snapshot.tar.gz
+
+# 網羅率のレポート（ReportGenerator）
+coverage-report/

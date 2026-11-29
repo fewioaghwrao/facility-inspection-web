@@ -54,13 +54,13 @@ jobs:
       - name: 単体テスト
         run: >
           dotnet test tests/FacilityInspection.UnitTests --no-build --configuration Release
-          --logger trx --results-directory ../TestResults/unit
+          --logger trx --results-directory ../TestResults/unit --collect:"XPlat Code Coverage"
 
       # Testcontainers で PostgreSQL 16 を一時起動する（ランナーの Docker を使う）
       - name: 統合テスト（PostgreSQL）
         run: >
           dotnet test tests/FacilityInspection.IntegrationTests --no-build --configuration Release
-          --logger trx --results-directory ../TestResults/integration
+          --logger trx --results-directory ../TestResults/integration --collect:"XPlat Code Coverage"
 
       # モデルを変えたのに Migration を追加し忘れていないか（DB には接続しない）
       - name: Migration の整合チェック
@@ -70,12 +70,32 @@ jobs:
           --startup-project src/FacilityInspection.Api
           --configuration Release --no-build
 
+      # 単体＋統合の網羅率を1つにまとめ、ジョブの概要（Summary）と Artifacts に出す。今は基準値で失敗させない
+      - name: 網羅率のレポート
+        if: always()
+        uses: danielpalme/ReportGenerator-GitHub-Action@5
+        with:
+          reports: TestResults/**/coverage.cobertura.xml
+          targetdir: coverage-report
+          reporttypes: HtmlInline;MarkdownSummaryGithub
+          assemblyfilters: +FacilityInspection.*
+          filefilters: -**/Migrations/*
+          title: Backend 網羅率
+
+      - name: 網羅率を概要に出す
+        if: always()
+        working-directory: .
+        run: |
+          if [ -f coverage-report/SummaryGithub.md ]; then cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"; fi
+
       - name: テスト結果を保存
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-results
-          path: TestResults
+          path: |
+            TestResults
+            coverage-report
           if-no-files-found: ignore
           retention-days: 14
 
@@ -104,8 +124,21 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test
-        run: npm test
+      - name: Test（網羅率つき）
+        run: npm run test:coverage
+
+      - name: 網羅率を概要に出す
+        if: always()
+        run: node scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 網羅率のレポートを保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Build
         run: npm run build

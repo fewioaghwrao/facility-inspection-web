@@ -56,6 +56,14 @@ internal static class TestScenario
     /// <summary>全項目を入力して下書き保存し、完了する。<paramref name="pressure"/> が 0.60～0.80 の外なら異常。</summary>
     public static async Task<InspectionStateResponse> FillAndCompleteAsync(ApiSession inspector, InspectionDetailDto started, decimal pressure = 0.70m)
     {
+        var saved = await FillAsync(inspector, started, pressure);
+        return await ReadAsync<InspectionStateResponse>(
+            await inspector.PostAsync($"/api/v1/inspections/{started.Id}/complete", new { expectedRevision = saved.Revision }), HttpStatusCode.OK);
+    }
+
+    /// <summary>全項目を入力して下書き保存する（完了はしない）。</summary>
+    public static async Task<InspectionStateResponse> FillAsync(ApiSession inspector, InspectionDetailDto started, decimal pressure = 0.70m)
+    {
         Guid Id(string name) => started.Results.Single(r => r.ItemName == name).TemplateItemId;
         var draft = new
         {
@@ -68,10 +76,8 @@ internal static class TestScenario
                 new { templateItemId = Id("特記事項"), checkValue = (bool?)null, numericValue = (decimal?)null, textValue = (string?)null, comment = (string?)null },
             },
         };
-        var saved = await ReadAsync<InspectionStateResponse>(
-            await inspector.PutAsync($"/api/v1/inspections/{started.Id}/draft", draft), HttpStatusCode.OK);
         return await ReadAsync<InspectionStateResponse>(
-            await inspector.PostAsync($"/api/v1/inspections/{started.Id}/complete", new { expectedRevision = saved.Revision }), HttpStatusCode.OK);
+            await inspector.PutAsync($"/api/v1/inspections/{started.Id}/draft", draft), HttpStatusCode.OK);
     }
 
     /// <summary>設定を一部変えた別の API ホスト（DB・Cookie 暗号化キーは共有）用のセッション。</summary>
