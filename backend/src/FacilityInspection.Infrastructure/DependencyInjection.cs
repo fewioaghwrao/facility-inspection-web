@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<InspectionDbContext>());
         services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<AuthSessionStore>();
         services.AddScoped<IOperatorReadService, OperatorReadService>();
         services.AddScoped<DemoDataSeeder>();
 
