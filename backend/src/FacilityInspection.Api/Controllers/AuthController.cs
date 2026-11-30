@@ -9,6 +9,7 @@ using FacilityInspection.Domain.Operators;
 using FacilityInspection.Infrastructure.Identity;
 using FacilityInspection.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -27,7 +28,8 @@ public sealed class AuthController(
     IAntiforgery antiforgery,
     IAuditWriter audit,
     IClock clock,
-    ICurrentUser currentUser) : ControllerBase
+    ICurrentUser currentUser,
+    AuthSessionStore sessions) : ControllerBase
 {
     // 利用者の存在・状態を推測させない共通メッセージ（要件定義書 5.5）
     private const string LoginFailedMessage = "ログインIDまたはパスワードが正しくありません。";
@@ -61,7 +63,8 @@ public sealed class AuthController(
             return LoginFailed();
         }
 
-        var result = await signInManager.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
+        // パスワード・ロックアウトの確認（失敗回数の加算と成功時のリセットを含む）。Cookie の発行はセッションを記録してから行う
+        var result = await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
         if (!result.Succeeded)
         {
             var reason = result.IsLockedOut ? "locked_out" : result.IsNotAllowed ? "not_allowed" : null;
@@ -69,9 +72,15 @@ public sealed class AuthController(
             return LoginFailed();
         }
 
+        var sessionId = await sessions.CreateAsync(user.Id, ct);
         op.RecordLogin(clock.UtcNow);
         audit.Add(AuditActionType.Login, AuditEntityType.Operator, op.Id, operatorId: op.Id);
         await db.SaveChangesAsync(ct);
+
+        // ブラウザを閉じると消える Cookie（isPersistent=false）。セッションIDは暗号化されたチケットの中に入る
+        var properties = new AuthenticationProperties { IsPersistent = false };
+        properties.Items[AuthSessionStore.PropertyKey] = sessionId;
+        await signInManager.SignInAsync(user, properties, authenticationMethod: "pwd");
 
         var roles = await userManager.GetRolesAsync(user);
         return Ok(new MeResponse(op.Id, user.UserName!, op.DisplayName, PickRole(roles)));
@@ -82,6 +91,14 @@ public sealed class AuthController(
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         var operatorId = currentUser.OperatorId;
+
+        // サーバー側のセッションを消す。以後、この Cookie の写しが送られてきても 401 になる
+        var auth = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        if (currentUser.AuthUserId is { } userId)
+        {
+            await sessions.RevokeAsync(userId, AuthSessionStore.SessionIdOf(auth.Properties), ct);
+        }
+
         await signInManager.SignOutAsync();
         audit.Add(AuditActionType.Logout, AuditEntityType.Operator, operatorId, operatorId: operatorId);
         await db.SaveChangesAsync(ct);

@@ -3,7 +3,7 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.7（管理者画面の単体・部品テストを反映） |
+| 文書版 | 0.8（ログアウト時のサーバー側セッション失効を反映） |
 | 作成日 | 2026-11-21 |
 | 更新日 | 2026-11-30 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
@@ -510,7 +510,7 @@ WHERE s.is_cancelled = false
 | Method | Path | 認可 | 用途 |
 |---|---|---|---|
 | POST | `/auth/login` | 匿名 | ログイン、Cookie発行、レート制限 |
-| POST | `/auth/logout` | 認証済 | セッション失効 |
+| POST | `/auth/logout` | 認証済 | セッション失効（サーバー側の記録を削除。写し取られたCookieも以後401） |
 | GET | `/auth/me` | 認証済 | 認証情報、OperatorId、Role、DisplayName |
 | GET | `/auth/csrf` | 匿名/認証済 | CSRFトークン取得（秘匿・キャッシュ制御） |
 
@@ -681,6 +681,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 - `AspNetUserRoles`がInspector/MaintenanceManager権限の正本。
 - Operator.IdはAuditやScheduleで参照、AuthUserIdがIdentityユーザーへ紐付く。
 - セッションにOperatorId・Roleだけを永続的な正本として埋め込まず、失効/権限変更が反映される仕組みを組み込む。
+- **サーバー側セッション（v0.8）**：ログインごとにセッションIDを発行し、`asp_net_user_tokens`（LoginProvider=`fi:session`、Name=セッションID、Value=最終利用時刻）に記録する。セッションIDは暗号化された認証チケットのプロパティ（`fi.sid`）に入れ、毎リクエストの検証（`OnValidatePrincipal`）で記録の有無を確かめる。ログアウトは記録を消すため、ログアウト前に写し取られたCookieもその時点で401になる。ほかの端末のセッションは残る（全端末の失効はパスワード再設定・ロール変更のSecurityStamp更新で行う）。最終利用時刻は5分間隔で更新し、期限（`Authentication:ExpireMinutes`）を過ぎた記録はその利用者の次回ログイン時に削除する。テーブルを増やさないためIdentityの既存テーブルを使い、Migrationは不要。この仕組みより前に発行されたCookie（セッションIDなし）は受け付けないので、導入時に1回だけ再ログインが必要。
 
 ### 10.2 Cookie/CSRF
 
@@ -764,7 +765,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 | 差戻し | ReturnForCorrection | 理由、状態変更 |
 | 写真追加/削除 | PhotoAdded/PhotoDeleted（追加） | PhotoId、実施者 |
 | 認証成功/失敗 | Login / LoginFailed（追加） | 成否、時刻。パスワードは記録しない |
-| ログアウト | Logout | セッション終了（処理可能な範囲） |
+| ログアウト | Logout | サーバー側のセッション記録を削除し、Cookieも消す（10.1） |
 
 AuditActionTypeに新コードを割り当てる際は既存値と競合しないよう定数を確定し、Migration・JSON契約へ反映する。監査成功ログは業務更新と同じDBトランザクション、ログイン失敗は独立保存とする。
 
@@ -934,6 +935,10 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | API-17 | ログインの回数制限超過 | 429 `rate_limited`。ログイン以外は対象外 |
 | API-18 | 認証Cookie・CSRF Cookie の属性 | HttpOnly、SameSite=Lax／Strict、永続化しない |
 | API-19 | 形式エラー（必須欠落、長すぎるログインID、列挙型の数値指定） | 400 |
+| API-20 | ログアウト前に写し取ったCookieを、ログアウト後に送る | 参照も更新も401 |
+| API-21 | 同じ担当者の2端末で、片方だけログアウト | もう一方はログインしたまま |
+| API-22 | SecurityStamp再確認でチケットが作り直される | セッションは続き、作り直し後もログアウトできる（テストは間隔0） |
+| API-23 | ログアウトせずに期限切れになったセッションの記録 | 次回ログインで削除。ログアウトした分は即時に削除（テストは時計を進めて確認） |
 | ADM-T1 | ダッシュボード：予定2件→開始→完了（異常1）→承認・差戻し | 当日内訳・進捗率・承認待ち・差戻し・異常件数・推移が各段階で一致 |
 | ADM-T2 | 操作履歴：期間・操作者・並び順・ページ送り・入力チェック | 条件どおり、ページは重ならない、from>to・pageSize 101・page 0 は422 |
 | ADM-T3 | 異常一覧・承認待ち一覧 | 完了した点検の異常が出る。承認待ちは完了の古い順 |
@@ -1042,6 +1047,7 @@ Pull Request
 | 0.5 | 2026-11-30 | リリース前の必須テスト（DB-04/05/07/08、API-04）の実装、網羅率の測定（15.5） |
 | 0.6 | 2026-11-30 | 画面の部品テストの拡充：点検入力・写真・ログアウト確認・未保存の移動確認・今日の点検・ログイン（15.4） |
 | 0.7 | 2026-11-30 | 管理者画面の単体・部品テスト：承認・差戻し、予定の登録・変更、点検票の編集（15.4） |
+| 0.8 | 2026-12-01 | ログアウト時のサーバー側セッション失効（7章 auth/logout・10.1・12章）、試験 API-20～23（15.3） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>

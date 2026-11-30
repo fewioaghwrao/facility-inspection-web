@@ -54,7 +54,7 @@ services.ConfigureApplicationCookie(o =>
     o.Events.OnRedirectToAccessDenied = ctx => ApiProblem.WriteAsync(
         ctx.HttpContext, StatusCodes.Status403Forbidden, ErrorCodes.Forbidden, "この操作を行う権限がありません。");
 
-    // SecurityStamp 検証（ロール変更の反映）＋ 毎リクエストの担当者有効状態確認（要件定義書 5.5）
+    // SecurityStamp 検証（ロール変更の反映）＋ 毎リクエストのセッション有効性（ログアウト済みでないか）と担当者有効状態の確認（要件定義書 5.5）
     o.Events.OnValidatePrincipal = async ctx =>
     {
         await SecurityStampValidator.ValidatePrincipalAsync(ctx);
@@ -63,10 +63,15 @@ services.ConfigureApplicationCookie(o =>
             return;
         }
 
+        var services = ctx.HttpContext.RequestServices;
+        var ct = ctx.HttpContext.RequestAborted;
         var operatorIdValue = ctx.Principal.FindFirst(AppClaimTypes.OperatorId)?.Value;
-        var db = ctx.HttpContext.RequestServices.GetRequiredService<InspectionDbContext>();
-        var active = Guid.TryParse(operatorIdValue, out var operatorId)
-            && await db.Operators.AsNoTracking().AnyAsync(op => op.Id == operatorId && op.IsActive);
+        var userIdValue = ctx.Principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var db = services.GetRequiredService<InspectionDbContext>();
+        var active = Guid.TryParse(userIdValue, out var userId)
+            && await services.GetRequiredService<AuthSessionStore>().IsActiveAsync(userId, AuthSessionStore.SessionIdOf(ctx.Properties), ct)
+            && Guid.TryParse(operatorIdValue, out var operatorId)
+            && await db.Operators.AsNoTracking().AnyAsync(op => op.Id == operatorId && op.IsActive, ct);
         if (!active)
         {
             ctx.RejectPrincipal();
