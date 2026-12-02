@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/keys
+**/.env
+**/appsettings.*.local.json
+.local-storage
+.local-backups
+TestResults
+coverage-report
+.vs
+.git

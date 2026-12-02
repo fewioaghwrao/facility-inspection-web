@@ -118,6 +118,11 @@ services.Configure<ForwardedHeadersOptions>(o =>
 {
     // Nginx の背後で動かす前提。本番では KnownProxies / KnownNetworks を設定する
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    var knownProxy = config["ForwardedHeaders:KnownProxy"];
+    if (!string.IsNullOrWhiteSpace(knownProxy))
+    {
+        o.KnownProxies.Add(System.Net.IPAddress.Parse(knownProxy));
+    }
 });
 
 var app = builder.Build();

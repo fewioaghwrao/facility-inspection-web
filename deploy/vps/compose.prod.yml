@@ -1,0 +1,78 @@
+name: facility-inspection-vps
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: facility_inspection_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      FACILITY_MIGRATOR_PASSWORD: ${FACILITY_MIGRATOR_PASSWORD:?set FACILITY_MIGRATOR_PASSWORD}
+      FACILITY_APP_PASSWORD: ${FACILITY_APP_PASSWORD:?set FACILITY_APP_PASSWORD}
+      FACILITY_MAINTENANCE_PASSWORD: ${FACILITY_MAINTENANCE_PASSWORD:?set FACILITY_MAINTENANCE_PASSWORD}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${FACILITY_DB_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks: [facility-private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d facility_inspection_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: &log
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  api:
+    build:
+      context: ../../backend
+      target: runtime
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      AllowedHosts: ${FACILITY_PUBLIC_HOST:-facility-api.oybusin.com}
+      ConnectionStrings__FacilityDb: Host=db;Port=5432;Database=facility_inspection_db;Username=facility_app;Password=${FACILITY_APP_PASSWORD:?set FACILITY_APP_PASSWORD}
+      ForwardedHeaders__KnownProxy: ${FACILITY_PROXY_IP:?set FACILITY_PROXY_IP}
+      Authentication__RequireSecureCookie: "true"
+      DataProtection__KeyRingPath: /app/keys
+      Storage__RootPath: /srv/facility-inspection/photos
+      Backup__RootPath: /srv/facility-inspection/backups
+      DemoSeed__Enabled: "false"
+    volumes:
+      - keys:/app/keys
+      - ${FACILITY_DATA_ROOT:?set FACILITY_DATA_ROOT}/photos:/srv/facility-inspection/photos
+      - ${FACILITY_DATA_ROOT:?set FACILITY_DATA_ROOT}/backup-status:/srv/facility-inspection/backups:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      facility-private: {}
+      existing-proxy:
+        aliases: [facility-inspection-api]
+    logging: *log
+  migrate:
+    profiles: [tools]
+    build:
+      context: ../../backend
+      target: migrator
+    environment:
+      FACILITY_MIGRATOR_CONNECTION: Host=db;Port=5432;Database=facility_inspection_db;Username=facility_migrator;Password=${FACILITY_MIGRATOR_PASSWORD:?set FACILITY_MIGRATOR_PASSWORD}
+      ConnectionStrings__FacilityDb: Host=db;Port=5432;Database=facility_inspection_db;Username=facility_app;Password=${FACILITY_APP_PASSWORD:?set FACILITY_APP_PASSWORD}
+    networks: [facility-private]
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *log
+networks:
+  facility-private: {}
+  existing-proxy:
+    external: true
+    name: invoice-management-system-lite_invoice-network
+volumes:
+  db-data: {}
+  keys: {}
