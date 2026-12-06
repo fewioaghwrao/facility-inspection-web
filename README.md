@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/fewioaghwrao/facility-inspection-web/actions/workflows/ci.yml/badge.svg)](https://github.com/fewioaghwrao/facility-inspection-web/actions/workflows/ci.yml)
 
-設計書 v0.3（作成日：2026-11-21／更新：2026-11-26）
+設計書（作成日：2026-11-21／更新：2026-12-07）
 
 ## 位置付け
 
@@ -10,13 +10,34 @@
 
 設計は**添付されたDesktop版の3設計書**と、合意したWeb全面移行・PostgreSQL・VPS運用を基礎にしています。
 
-**現在の状況（2026-12-01）**：バックエンド（要件定義書4章の業務API）とフロントエンド（点検担当・管理者の全画面）を実装し、ローカル（Docker の PostgreSQL）で動作を確認済み。テストはバックエンド（単体＋統合）143件、フロントエンド（関数・部品）141件、E2E 3件。網羅率は CI で測っている。本番（VPS）への配置は未着手。設計書は実装・動作確認の結果に合わせて改版している（各文書末尾の変更履歴を参照）。
+**ローカル実装・試験状況（2026-12-01時点）**：バックエンド（要件定義書4章の業務API）とフロントエンド（点検担当・管理者の全画面）を実装し、ローカル（Docker の PostgreSQL）で動作を確認済み。テストはバックエンド（単体＋統合）143件、フロントエンド（関数・部品）141件、E2E 3件。網羅率は CI で測っている。設計書は実装・動作確認の結果に合わせて改版している（各文書末尾の変更履歴を参照）。
 
 ## ファイル
 
 - [`docs/design/FacilityInspection_要件定義書.md`](docs/design/FacilityInspection_要件定義書.md) — 対象業務、役割、要件ID、非機能、受入条件、現行との変更点
 - [`docs/design/FacilityInspection_基本設計書.md`](docs/design/FacilityInspection_基本設計書.md) — システム・レイヤ構成、画面と導線、ER図、認証、DB/VPS運用、開発戦略
 - [`docs/design/FacilityInspection_詳細設計書.md`](docs/design/FacilityInspection_詳細設計書.md) — 11業務テーブル＋Identity、物理型、制約、API、Use Case、写真・Revision、試験項目
+
+- [`docs/deployment/VPS-setup.md`](docs/deployment/VPS-setup.md) — VPS構築・HTTPS・A5M2・一括登録・バックアップ運用
+
+## VPSデモ環境（2026-12-07）
+
+| 項目 | 内容 |
+|---|---|
+| バックエンド | <https://facility-api.oybusin.com>（APIプレフィックス `/api/v1`） |
+| ヘルスチェック | [live](https://facility-api.oybusin.com/health/live) / [ready](https://facility-api.oybusin.com/health/ready) |
+| インフラ | ConoHa VPS、Ubuntu 24.04 LTS、4 vCPU・4GB、Docker Compose、既存Nginx・Let's Encrypt |
+| DB | Facility専用 PostgreSQL 16 Alpine コンテナ（Invoice/FAQと別） |
+| フロント | ローカルNext.jsから `API_ORIGIN=https://facility-api.oybusin.com` で接続・動作確認済み。フロント公開先は未確定 |
+| A5M2 | SSHトンネル（ローカル15433 → VPS loopback 5433）、専用DBロール |
+
+VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
+
+2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。
+
+A5:SQL Mk-2（A5M2）はSSHトンネル経由で `facility_maintenance` を使用する。点検予定の期間一括追加は `public.bulk_create_inspection_schedules(date,date,boolean,integer)` を呼び出し、予定・未着手実績・監査ログを同一トランザクションで作成する。取消済みを含む既存設備・日付は再登録しない。状態遷移、写真登録はAPI経由とする。
+
+SQLは `deploy/vps/sql/` に配置。導入・ROLLBACKテスト・本登録は [VPS運用手順](docs/deployment/VPS-setup.md) を参照。登録前バックアップ（DB・DBロール・写真20枚・Data Protectionキー）をVPS外のWindowsへ取得しSHA-256を照合済み。登録後バックアップ・隔離復元試験・直接INSERT権限見直しは残作業。
 
 ## ローカル開発
 
@@ -56,15 +77,15 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 | E2E | Backend・Frontend が通ったあと。PostgreSQL（サービスコンテナ）に Migration・デモデータを入れ、API とフロントを起動して Playwright で点検の流れを通す。失敗時はレポート・画面の記録・API ログを Artifacts に保存 |
 | 依存パッケージの脆弱性 | NuGet（推移的な依存を含む）と npm（本番用のみ）の既知の脆弱性。High / Critical があれば失敗 |
 
-本番用 Docker イメージのビルド確認は、本番用の Docker 構成を作るときに追加する。
+バックエンドの本番用 Docker イメージはローカルでビルドし、VPSで起動確認済み。CIへの本番ビルド組込みは別途検討する。
 
 ### テスト用ログイン（ローカル専用）
 
-`backend/scripts/seed-demo.ps1`（または `db-reset.ps1`）で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。本番では `DemoSeed:Enabled=false` のため投入されない。
+`backend/scripts/seed-demo.ps1`（または `db-reset.ps1`）で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。VPSでは初回のみ明示的にシードし、通常稼働時は `DemoSeed:Enabled=false`。以下はローカル専用値でありVPSの認証情報ではない。
 
 | ログインID | パスワード | ロール | 担当・用途 |
 |---|---|---|---|
-| `admin` | `Admin1234!` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
+| `admin` | `XAdminAdmin1234!` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
 | `inspector1` | `Inspector1234!` | 点検担当者（Inspector） | エアコンプレッサー（今日の入力途中・差戻し中あり） |
 | `inspector2` | `Inspector1234!` | 点検担当者（Inspector） | 冷却水ポンプ（差戻し中・期限切れあり） |
 | `inspector3` | `Inspector1234!` | 点検担当者（Inspector） | 換気ファン・集じん機・純水装置（週1回） |
@@ -102,12 +123,12 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 | 製品 | Desktop版とは別物のWebシステムとして独立 |
 | Frontend | Next.js 16 / TypeScript |
 | Backend | ASP.NET Core Web API / .NET 10、4層モジュラーモノリス |
-| DB | PostgreSQL。初期は既存PostgreSQL 16に別DBを作成 |
+| DB | PostgreSQL 16。Facility専用コンテナ・専用DB・専用ロール |
 | Identity | ASP.NET Core Identity / Cookie / CSRF対策 |
 | 点検 | 状態遷移・下書き・異常自動判定・承認/差戻しを維持 |
 | 競合 | Inspection.RevisionとDB一意制約で保護 |
 | 写真 | 非公開ファイルストレージ＋DBメタデータ、回復用ジョブ |
-| バックアップ | PostgreSQLダンプ＋写真の整合バックアップ |
+| バックアップ | PostgreSQLダンプ＋DBロール＋写真＋Data Protectionキーの整合バックアップ |
 | CI | xUnit・PostgreSQL統合・Frontend・E2Eの重要経路 |
 
 ## 元Desktop版からの主な変更
@@ -129,8 +150,9 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 6. ~~デモデータの整備（ロール別パスワード、約6週間分の点検、サンプル写真）~~（済）
 7. CI（GitHub Actions：ビルド・テスト・Migration 整合・脆弱性チェック）（作成済み。GitHub 上での初回実行で確認する）
 8. テストの拡充：認証まわり、管理者向け API、入力の境界値、部品テスト、画面の通しテスト（E2E）（作成済み。GitHub 上での初回実行で確認する）
-9. 本番配備：API・フロントの Dockerfile、本番 compose、Nginx、VPS 用バックアップ（未着手）
-10. VPS 公開・動作デモを確認してから GitHub Profile のピンを切り替える
+9. ~~VPSバックエンド配備：Dockerfile、専用DB、Compose、Nginx、DNS/TLS、バックアップ~~（済）
+10. ~~VPS APIを接続先としたフロントの動作確認、A5M2で予定・実績・監査の一括登録~~（2026-12-07済）
+11. 登録後バックアップ・隔離復元試験・直接INSERT権限の見直し・フロント公開先の決定（残）
 
 ### 注意
 

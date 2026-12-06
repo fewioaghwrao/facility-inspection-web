@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.8（ログアウト時のサーバー側セッション失効を反映） |
+| 文書版 | 0.9（VPS稼働・保守一括登録を反映） |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-11-30 |
+| 更新日 | 2026-12-07 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
 | 開発対象 | Facility Inspection Web新規リポジトリ |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
@@ -17,7 +17,7 @@
 
 - 業務要件・受入条件は要件定義書、システム・画面・方式は基本設計書、本書は物理DB、処理契約、API、クラス責務、検証、試験観点を担当する。
 - アプリは**新規独立リポジトリ**で作り、Desktop版から実行時依存しない。
-- PostgreSQL 16の既存DBサーバーに専用DB `facility_inspection_db` とアプリ専用DBロールを用意する。将来18系へ独立移行可能な構成とする。
+- Facility専用PostgreSQL 16コンテナに専用DB `facility_inspection_db` とアプリ専用DBロールを用意する。Invoice/FAQのDBとは分離する。
 - 認証は`IdentityUser<Guid>`と`IdentityRole<Guid>`、業務上の`Operator`とは1対1。
 - クライアントから送る権限情報・異常フラグ・監査時刻・写真パスは信頼しない。
 
@@ -120,7 +120,7 @@ Desktop版の識別値を継承し、API上の名称を一定にする。
 
 - データベース：`facility_inspection_db`。
 - スキーマ：`public`を初期採用（専用DBなので他アプリとの混在なし）。
-- ロール：`facility_app`（通常操作）、`facility_migrator`（DDL専用）。実際の資格情報はSecrets/環境変数で渡す。
+- ロール：`facility_app`（通常操作）、`facility_migrator`（DDL専用）、`facility_maintenance`（A5M2保守）、`facility_schedule_importer`（一括登録ファンクション所有者、NOLOGIN）、`postgres`（DB管理）。資格情報はSecrets/環境変数で渡す。
 - Identityテーブル：ASP.NET Core Identityが生成する`AspNetUsers`、`AspNetRoles`、`AspNetUserRoles`、`AspNetUserClaims`、`AspNetUserLogins`、`AspNetUserTokens`、`AspNetRoleClaims`等。
 - 業務テーブル：旧版の11種類を継承。`AuthUserId`、`Revision`、写真状態、テンプレートコード等を追加・変更。
 - UUIDはアプリ側生成が基本。RDBMSで発行する場合は`gen_random_uuid()`利用方針を統一。
@@ -388,7 +388,7 @@ EF設定の要点：
 
 - `ConnectionStrings__FacilityDb`を環境変数/Secretで供給し、リポジトリへ埋め込まない。
 - `facility_app`は通常DMLと必要なシーケンス権限のみ。DDLはMigration専用のロールで実行。
-- PostgreSQLの5432は非公開。NginxとAPIは外部公開、DBはinternal networkのみ。
+- PostgreSQLの5432は内部ネットワークのみ。VPS側は `127.0.0.1:5433:5432` のポートマッピング、WindowsからSSHトンネル `127.0.0.1:15433` で保守接続する。APIはNginx経由のみ公開。
 - 運用環境では`EnableSensitiveDataLogging`を無効にする。
 - ローカル開発のDocker PostgreSQLは`127.0.0.1`だけに公開するため、接続文字列のHostは`localhost`ではなく`127.0.0.1`とする（Windowsで先にIPv6 `::1`へ接続を試み、新規接続ごとに約2秒の待ちが生じるため）。
 - 開発時のSQLログ（`Microsoft.EntityFrameworkCore.Database.Command`）は既定で`Warning`とし、必要なときだけ`Information`にする。
@@ -503,7 +503,7 @@ WHERE s.is_cancelled = false
 
 ## 7. REST API設計
 
-共通プレフィックス：`/api/v1`。認証はSame-Origin Cookie、状態変更にはCSRF防御ヘッダーを使用。すべての保護APIでHTTPSを前提とする。
+共通プレフィックス：`/api/v1`。VPS APIベースURL：<https://facility-api.oybusin.com>。認証はSame-Origin Cookie、状態変更にはCSRF防御ヘッダーを使用。すべての保護APIでHTTPSを前提とする。
 
 ### 7.1 認証
 
@@ -690,7 +690,8 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 - GETには副作用を持たせない。ログイン・ログアウトもCSRF脅威モデルに含める。
 - ログイン回数制限・アカウントロックアウト、失敗監査（利用者存在を伏せる）、HTTPS前提。
 - APIエンドポイントが未認証なら302画面遷移ではなく401を返すよう設定。
-- Next.jsとAPIのドメインが分離した場合は設計見直し必須。CORSを無条件許可しない。
+- ローカルNext.jsでは `API_ORIGIN=https://facility-api.oybusin.com` を設定し、rewrites経由で同一オリジンのCookie/CSRF動作を確認済み。フロント公開時はHTTPS・Cookie・CSRF・プロキシヘッダーを再検証する。CORSを無条件許可しない。
+- VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。 Identityのロックアウトは5回の失敗で15分間。通常のSeedは無効、実パスワードは設計書やGitに記録しない。
 
 ### 10.3 認可
 
@@ -754,6 +755,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 | きっかけ | ActionType例 | 内容 |
 |---|---|---|
 | 予定・設備・担当者作成 | Create | 操作者、対象ID、変更要約 |
+| DB保守一括予定登録 | Create（1） | InspectionSchedule（2）、予定ID、after_value、DB実行ユーザーと共通correlation_id（14.7） |
 | 更新 | Update | 変更前後の差分（秘匿項目を除く） |
 | 予定取消 | Cancel | 理由/対象、日時 |
 | 点検開始 | InspectionStart | 実施者、状態変更 |
@@ -791,23 +793,25 @@ AuditActionTypeに新コードを割り当てる際は既存値と競合しな�
 ### 14.1 Docker Composeの構成要素
 
 ```text
-facility-frontend      # Next.js（同一VPS配置案）
-facility-api           # .NET 10 API
-facility-photo-worker  # 同一アプリのWorker、またはAPI HostedService
-facility-postgres      # 作らない。既存のPostgreSQLサーバーに専用DB作成
+facility-inspection-vps-api-1    # ASP.NET Core .NET 10 API :8080（内部）
+facility-inspection-vps-db-1     # postgres:16-alpine :5432（VPS loopback :5433）
+migrate                         # Compose tools profile、Migration専用
+invoice-system-nginx            # 既存共有Nginx :80/:443（別Compose）
 ```
+
+2026-12-07現在、Next.jsはローカル起動のためVPSのComposeには含めない。写真整理はAPI内のHostedService。DBはFacility専用Volume、認証キーはkeys Volume、写真はホストの専用ディレクトリをマウントする。
 
 Composeプロジェクト名を既存Invoice/FAQと分離する。内部ネットワーク接続・名前解決・PostgreSQLの接続ユーザー権限を確認。既存PostgreSQLコンテナの再構築や無条件アップグレードはしない。
 
 ### 14.2 Nginx経路
 
 ```text
-https://<facility-host>/           -> facility-frontend:3000
-https://<facility-host>/api/v1/    -> facility-api:8080/api/v1/
-https://<facility-host>/health/... -> facility-api:8080/health/...
+http://facility-api.oybusin.com/         -> HTTPS（ACME challengeを除く）
+https://facility-api.oybusin.com/api/v1/... -> facility-inspection-api:8080/api/v1/...
+https://facility-api.oybusin.com/health/... -> facility-inspection-api:8080/health/...
 ```
 
-`<facility-host>`は本番ドメインが決まるまでのプレースホルダー。運用前にHost、TLS証明書、ProxyHeaders、リクエスト容量上限を確定し、写真アップロードの最大サイズとNginx `client_max_body_size`を一致させる。
+Nginxは既存のInvoiceコンテナを共用し、Facilityは独立server_nameでルーティングする。TLS発行とcertbot更新dry-run成功、HTTP→HTTPS、live/ready 200、Invoice/FAQの既存APIも正常確認済み。写真アップロードの上限はNginxとAPIで整合させる。
 
 ### 14.3 設定項目
 
@@ -819,21 +823,24 @@ https://<facility-host>/health/... -> facility-api:8080/health/...
 | `Authentication__ExpireMinutes` | セッション寿命 | - |
 | `Storage__RootPath` | 写真ボリューム | - |
 | `Storage__MaxUploadBytes` | 写真上限 | - |
-| `Frontend__BaseUrl` | 正規フロントURL | - |
+| `AllowedHosts` / `FACILITY_PUBLIC_HOST` | facility-api.oybusin.com | - |
+| `ForwardedHeaders__KnownProxy` / `FACILITY_PROXY_IP` | 既存Nginxの信頼済みIP | - |
+| `Authentication__RequireSecureCookie` | VPSではtrue | - |
+| `API_ORIGIN`（Next.js側） | https://facility-api.oybusin.com（ローカル既定http://localhost:5080） | - |
 | `Logging__Level` | ログレベル | - |
 | `DataProtection__KeyRingPath` | Cookie暗号化キー永続化 | 取扱注意 |
 | `DemoSeed__Enabled` | デモデータ投入の可否（本番は`false`） | - |
-| `DemoSeed__ManagerPassword` / `DemoSeed__InspectorPassword` | デモユーザーの初期パスワード（ローカル専用の値。本番では設定しない） | ○ |
+| `DemoSeed__ManagerPassword` / `DemoSeed__InspectorPassword` | デモユーザーの初期パスワード（ローカル専用値とは分離。VPS初期Seed時のみ別途設定、通常は設定しない） | ○ |
 
 ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない。
 
 ### 14.4 バックアップ・復元
 
-**バックアップ処理案**：
+**バックアップ処理（VPS）**：
 
 1. アプリの書込が続く状態でも整合したDBダンプが作れるよう`pg_dump`を使用。
 2. 写真ファイルの状態がDBダンプとずれ得るため、バックアップセットID・取得開始/終了時刻・ファイル一覧を記録。必要なら一時的に書込を止めて一貫したスナップショットを取得。
-3. DB、写真、設定/Manifestを暗号化してVPS外へ転送し、保持世代を管理。
+3. DBダンプ、DBロール、写真、Data Protectionキー、Manifest・SHA256SUMSを取得し、VPS外へ退避する。2026-12-07登録前セットはWindowsへの転送・全ファイルSHA-256照合済み。暗号化・保持世代は別途確定。
 4. 復元は新しい隔離環境でDB→写真の順に実施し、Readyの画像Hash・主要FK/件数を照合。成功時の切替手順を用意。
 5. 復元はWeb UIへ開放せず、運用権限を持つ管理者が記録付きで実施する。
 6. バックアップの成否はWeb管理画面に表示しない（v0.2でADM-213を廃止）。サーバー管理者がManifestと`/operations/backups`（監視用）で確認し、失敗・未実行は運用監視で通知する。
@@ -873,6 +880,30 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 | 操作履歴 | 予定作成・開始・下書き・完了・差戻し・再開・承認・取消・写真追加を、各出来事の日時（JST 8:30以降の作業時間帯）で記録。今日の分は現在時刻より未来にならないよう前へずらす |
 
 **冪等性**：ユーザーは無ければ作る。`FactorySites`が1件でもあれば以降を投入しない。入れ直しは`scripts/db-reset.ps1`（DBボリュームと`.local-storage/photos`を削除→Migration→投入）。
+
+### 14.7 点検予定の期間一括登録（v0.9）
+
+**適用済みSQL**（`deploy/vps/sql/`）：
+
+| ファイル | 実行主体・用途 |
+|---|---|
+| `bulk-create-inspection-schedules.sql` | postgresで導入、専用NOLOGINロールとSECURITY DEFINERファンクション |
+| `test-bulk-inspection-schedules.sql` | postgresで実行、保守ロールに切替、ROLLBACK |
+| `register-inspection-schedules-2026-12-18-to-2027-03-31.sql` | A5M2のfacility_maintenanceで本登録 |
+
+**インターフェース**：`public.bulk_create_inspection_schedules(p_from_date date, p_to_date date, p_dry_run boolean DEFAULT true, p_expected_insert_count integer DEFAULT NULL)`。返却：candidate_count、existing_count、pending_count、inserted_count、inspection_count、audit_count、batch_id。
+
+- JST当日以降、最大366日。有限日付、件数非負、本登録では期待件数必須。dry runは書込みなし。
+- `AC-001/002` → AIR-COMPRESSOR-DAILY v1 / inspector1、`CWP-001/002` → COOLING-PUMP-DAILY v1 / inspector2（平日）。`DC-001` → DUST-COLLECTOR-WEEKLY v1、`PW-001` → PURE-WATER-WEEKLY v1、`VF-001/002` → VENTILATION-WEEKLY v1（木曜、inspector3）。祝日除外なし。対応変更時にはSQLとマスターをレビューする。
+- 設備・工場・場所・テンプレート・有効点検項目・担当者とInspectorロールの適合を確認。8設備の一意な対応が不成立なら中止。
+- 同一設備・同一日付の既存予定は取消済みを含め除外する。期待件数不一致・DB制約違反・各表の登録数不一致は例外で全体を中止する。実行時は他の予定・マスター更新を停止。
+- 予定は `is_cancelled=false`、実績は `status=1 (NotStarted)`・`revision=1`、開始・完了等はNULL。結果・写真は作成しない。IDはPostgreSQL 16の `gen_random_uuid()`。
+- 監査は予定ごとに `action_type=1 (Create)`・`entity_type=2 (InspectionSchedule)`・entity_id=予定ID、operator_id=NULL、after_valueに予定の内容、reasonにsession_user、correlation_idに一括ID、succeeded=true。
+- `facility_schedule_importer` はNOLOGIN、必要なマスター参照と3表のINSERT・必要なRETURNING列のみを許可。SECURITY DEFINERのsearch_path固定、PUBLICの実行権限を剥奪し `facility_maintenance` に限定。既存の予定への直接INSERT権限は導入時に維持、見直しは未実施。認証・監査の直接参照を保守ロールへ付与しない。
+
+**実機検証 2026-12-07**：事前チェック352件・書込み0、不正期間と期待件数不一致拒否、3表各352件・再実行0件・月別件数・未着手と監査紐付けを確認しROLLBACK。既存予定/実績各144件に復帰。
+
+本登録（07:20:48 JST）：2026-12-18～2027-03-31、月別48/100/96/108件。予定・実績各496件、未紐付け0、監査352件、対象352件、全成功。フロント動作確認済み。操作手順はVPS-setup.md。
 
 ## 15. テスト詳細（最小セット）
 
@@ -1024,7 +1055,7 @@ Pull Request
 
 | ID | 内容 | 決定方法 |
 |---|---|---|
-| DEC-01 | Next.js配信先とFacility用ホスト名 | VPS容量と公開ドメイン確認後決定。本書は同居案 |
+| DEC-01 | Next.js配信先とFacility用ホスト名 | APIは https://facility-api.oybusin.com に確定、Next.jsローカルから接続確認済み。公開先のみ未確定 |
 | DEC-02 | 写真1枚の最大バイト数・ピクセル数 | 実運用・VPS容量から設定値決定 |
 | DEC-03 | バックアップ頻度・保持世代・RPO/RTO | VPS容量・復元試験に合わせて決定 |
 | DEC-04 | 旧データを移行するかデモ用新規DBとするか | 既存SQLite実データ有無で決定 |
@@ -1048,6 +1079,7 @@ Pull Request
 | 0.6 | 2026-11-30 | 画面の部品テストの拡充：点検入力・写真・ログアウト確認・未保存の移動確認・今日の点検・ログイン（15.4） |
 | 0.7 | 2026-11-30 | 管理者画面の単体・部品テスト：承認・差戻し、予定の登録・変更、点検票の編集（15.4） |
 | 0.8 | 2026-12-01 | ログアウト時のサーバー側セッション失効（7章 auth/logout・10.1・12章）、試験 API-20～23（15.3） |
+| 0.9 | 2026-12-07 | VPS専用DB・公開API・認証情報運用・一括登録のSQL/権限/試験結果を反映（4.1・5.2・7・10・12・14・18） |
 
 - Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>
