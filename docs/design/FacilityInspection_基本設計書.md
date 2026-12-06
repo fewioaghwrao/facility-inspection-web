@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-BASIC |
-| 文書版 | 0.3（デモデータの整備を反映） |
+| 文書版 | 0.4（VPS稼働・保守一括登録を反映） |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-11-26 |
+| 更新日 | 2026-12-07 |
 | 対象 | 独立したFacility Inspection Webリポジトリ |
 | 上位文書 | `FacilityInspection_要件定義書.md` |
 | 下位文書 | `FacilityInspection_詳細設計書.md` |
@@ -29,9 +29,10 @@
 
 ```mermaid
 flowchart TB
-    U[Inspector / MaintenanceManager] -->|HTTPS| NX[Nginx Reverse Proxy]
-    NX -->|/| FE[Next.js 16 / TypeScript]
+    U[Inspector / MaintenanceManager] --> FE[Next.js 16 / TypeScript]
+    FE -->|HTTPS API rewrite| NX[Nginx Reverse Proxy]
     NX -->|/api/v1/*| API[ASP.NET Core Web API / .NET 10]
+    A5[A5M2 / Maintenance] -->|SSH tunnel| DB
     API --> APP[Application Use Cases]
     APP --> DOMAIN[Domain Rules]
     APP --> INF[Infrastructure Adapters]
@@ -42,7 +43,7 @@ flowchart TB
     OPS --> PS
 ```
 
-NginxがTLSを終端し、同一オリジンでNext.js (`/`) とAPI (`/api/v1`) を公開する構成を**初期推奨**とする。Next.jsを別ホスティングに移す場合はCookie/CORS/CSRF・配信経路を再評価する。
+NginxがTLSを終端し、APIを <https://facility-api.oybusin.com> で公開する。2026-12-07時点ではローカルNext.jsのrewritesでAPIを中継し、ブラウザから同一オリジンとして使用する構成を動作確認済み。フロントの公開先は未確定。公開時にはHTTPS・Cookie/CORS/CSRF・写真容量と配信経路を再評価する。
 
 ### 2.2 スタック
 
@@ -53,7 +54,7 @@ NginxがTLSを終端し、同一オリジンでNext.js (`/`) とAPI (`/api/v1`) 
 | API契約 | REST、OpenAPI、ProblemDetails |
 | ビジネスロジック | Domain＋Application、フレームワーク依存を限定 |
 | 永続化 | EF Core 10、`Npgsql.EntityFrameworkCore.PostgreSQL` 10系 |
-| DB | PostgreSQL 16（既存インスタンス共用、専用DB/権限）、独立する際は18系候補 |
+| DB | PostgreSQL 16 Alpine（Facility専用コンテナ、専用DB/権限） |
 | 認証 | ASP.NET Core Identity、Cookie、ポリシー認可 |
 | 写真 | 非公開ボリューム、DBメタデータと分離 |
 | インフラ | Ubuntu 24.04 LTS / Docker Compose / Nginx / TLS |
@@ -194,6 +195,8 @@ sequenceDiagram
 - セッションCookie：`Secure`、`HttpOnly`、`SameSite=Lax`または必要に応じてStrict。CSRF対策として状態変更リクエストに検証トークンを要求する。
 - Login・Logout・セッション失効、アカウント無効化、ロール変更が複数端末に反映されるようSecurityStampやValidationIntervalを設計する。
 - パスワード再設定、ロックアウト、Cookie寿命などは実装時に設定値を文書化する。
+
+VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
 
 ### 5.2 認可ポリシー
 
@@ -339,9 +342,9 @@ erDiagram
 
 ### 9.1 ネットワーク
 
-- 既存Nginxの443番を継続使用。`/`はNext.js、`/api/v1`はWeb APIへプロキシする。
+- 既存Nginxの80/443番を継続使用。Facilityのホストは `facility-api.oybusin.com`、HTTPSでAPIへプロキシ。フロントはVPSに未配置。
 - 既存Invoice・FAQサービスは現状維持。Facility専用のDocker Composeプロジェクトを設ける。
-- Facility APIからPostgreSQLへは内部Dockerネットワーク経由。5432は外部公開しない。
+- ConoHa 4GB・4 vCPU、Facility専用PostgreSQL 16。APIは内部DockerネットワークでDB:5432へ接続。VPS loopback 5433のみを保守用にbindし、インターネットへ公開しない。A5M2はSSHトンネル（Windowsローカル15433）を利用する。
 - `facility_inspection_db` と専用DBユーザーを作り、Invoice DBへの権限を付与しない。
 - API/DB/画像ストレージのボリュームと環境変数は明確に分離する。
 
@@ -350,14 +353,14 @@ erDiagram
 1. GitHub Actionsでrestore / lint / build / test / migration整合性確認。
 2. デプロイ前に現行DBと写真のバックアップ取得・整合確認。
 3. スキーマ差分をレビューし、EF Core Migration Bundleまたは確認済みSQLを**別工程で**実行。
-4. API/Frontendを新イメージへ更新し、`/health/ready`確認。
+4. APIを新イメージへ更新し、`/health/live`・`/health/ready`確認。フロントは接続先APIを設定して起動確認。
 5. エラーがあればアプリイメージを巻き戻す。DB変更は下位互換性を意識し、危険なダウングレードを自動実行しない。
 
 本番API起動時の`Database.Migrate()`自動適用は採用しない。デモSeedも通常起動時に自動上書きしない。
 
 ### 9.3 バックアップ・復元
 
-- DBは`pg_dump`を利用した定期バックアップ、写真は一貫性を考慮したスナップショット/ファイルバックアップ。
+- DBは`pg_dump`、DBロールは別途取得、写真はDBのReady写真と照合し、認証キー（Data Protection）も永続Volumeから取得する。メンテナンス時間帯にAPIとA5M2等の書き込みを停止し、整合性を確保する。2026-12-07の登録前バックアップとVPS外へのコピー・SHA-256照合済み。
 - DBバックアップと写真の整合点を記録し、外部保管・暗号化・世代管理を行う。
 - 復元は保守作業で実行。Web管理画面から本番DBを直接復元するボタンは設けない。
 - バックアップ状態（成否・最終成功日時）も管理画面には表示しない（v0.2でADM-213を廃止）。サーバー管理者がバックアップ記録（manifest）と運用監視で確認する。API `/operations/backups` は監視・保守用に残す。
@@ -379,6 +382,14 @@ erDiagram
 - 状態遷移はドメインのメソッドを通して作り、実運用と同じ規則に従わせる。写真は通常のアップロードと同じ手順で写真ストレージへ保存する。
 - 既存データがある場合はユーザー以外を追加しない（重複させない）。入れ直しはローカルのDB・写真を削除して行う。
 - 詳細は詳細設計書14.6。
+
+### 9.6 A5M2による期間一括登録（v0.4）
+
+A5:SQL Mk-2（A5M2）はSSHトンネル経由で `facility_maintenance` を使用する。点検予定の期間一括追加は `public.bulk_create_inspection_schedules(date,date,boolean,integer)` を呼び出し、予定・未着手実績・監査ログを同一トランザクションで作成する。取消済みを含む既存設備・日付は再登録しない。状態遷移、写真登録はAPI経由とする。
+
+DB保守用途は架空のデモデータの追加を対象にする。アプリの認可を代替する一般利用者向け経路ではない。登録ファンクションは専用NOLOGINロールの権限で動作し、認証・監査テーブルを保守ユーザーへ直接公開しない。既存の点検予定直接INSERT権限は見直し予定（未実施）。
+
+2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。 月別件数は2026-12:48、2027-01:100、02:96、03:108。登録前ROLLBACKテスト・重複防止も合格。具体的なSQL・権限・手順は詳細設計書14.7およびVPS手順書。
 
 ## 10. テスト戦略
 
@@ -420,8 +431,8 @@ CIでは外部サービス秘密情報なしでも単体・結合テストを実
 
 | 種別 | 項目 | 方針 |
 |---|---|---|
-| 要確認 | VPSのCPU、メモリ、容量 | Invoice/FAQと同居可否を実測して決定 |
-| 要確認 | フロント配置 | 本書では同一VPS＋同一オリジンを推奨として記述 |
+| 確認済 | VPSのCPU、メモリ、容量 | 4GB・4 vCPUへ増強、Invoice/FAQと3アプリ稼働確認 |
+| 要確認 | フロント配置 | APIドメインは確定、ローカルNext.jsで動作確認済み。公開先は未決定 |
 | 要確認 | 本番利用人数・写真上限 | 負荷・保存容量から閾値設定 |
 | 要確認 | 旧SQLiteデータ移行 | 実データの持込有無を決定 |
 | 設計変更 | TemplateCode | 同種別複数テンプレートの管理を可能とするため追加 |
@@ -434,3 +445,4 @@ CIでは外部サービス秘密情報なしでも単体・結合テストを実
 | 0.1 | 2026-11-21 | 新規Web版として構成、画面、業務方式、DB、VPS方針を設計 |
 | 0.2 | 2026-11-24 | 開始確認・開始取消（6.1）、確認Dialog・ログアウト確認・パスワード表示切替（4.3）、ADM-213廃止（4.1・9.3） |
 | 0.3 | 2026-11-26 | デモデータの方針（9.5）、リリースゲートのサンプル写真の確認（12） |
+| 0.4 | 2026-12-07 | VPS専用DB・HTTPS・A5M2一括登録・認証・バックアップ・動作確認を反映 |
