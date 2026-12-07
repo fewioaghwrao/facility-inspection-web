@@ -8,7 +8,7 @@
 - `/health/live`、`/health/ready` はHTTPSで200 Healthyを確認済み。HTTPはHTTPSへリダイレクト。
 - `deploy/vps/compose.prod.yml`：`api`（.NET 10/8080内部）、`db`（PostgreSQL 16 Alpine、VPS loopback 5433）、`migrate`（tools profile）。Nginxは既存Invoiceのものを共用。
 - 認証キーは `/app/keys` の永続Volume、写真はホストの `/home/deploy/data/facility-inspection/photos`。通常起動は `DemoSeed__Enabled=false`。
-- VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
+- VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
 - 2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。
 
 手順は [VPS-setup.md](../docs/deployment/VPS-setup.md) を参照。開発用Swagger・ローカルの初期認証情報はVPSに適用しない。

@@ -196,7 +196,7 @@ sequenceDiagram
 - Login・Logout・セッション失効、アカウント無効化、ロール変更が複数端末に反映されるようSecurityStampやValidationIntervalを設計する。
 - パスワード再設定、ロックアウト、Cookie寿命などは実装時に設定値を文書化する。
 
-VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
+VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。誰でも管理者として操作できるため、VPSには架空のデモデータだけを置き、データの改変・パスワード変更・ロックアウト（5回失敗で15分）が起きたら初期状態へ戻す。
 
 ### 5.2 認可ポリシー
 
