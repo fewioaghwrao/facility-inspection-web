@@ -5,7 +5,7 @@
 ## 前提
 
 - Node.js 22.12 以上（22 LTS 推奨。`.nvmrc` あり）。Tailwind CSS 4.3 と Vitest 5 が require(ESM) を使うため、これより古いと `globals.css` で「require() of ES Module … magic-string」エラーになる。`npm run dev` などの前に自動で確認する
-- 接続先APIが起動していること（ローカル既定 http://localhost:5080、VPSは下記）
+- 接続先の API が起動していること（ローカルの既定は http://localhost:5080）
 
 ## ローカル起動
 
@@ -23,32 +23,28 @@ npm run dev                          # http://localhost:3000
 | `inspector1` / `inspector2` / `inspector3` | `Inspector1234!` | 点検担当（`/member`） |
 | `admin` | `Admin1234!` | 管理者（`/admin`） |
 
-デモデータの内容はルートの README「テスト用ログイン」を参照。
+デモデータの内容は [backend/README.md](../backend/README.md#デモデータの内容) を参照。
 
 ### API との接続
 
-開発中は Next.js が `/api/v1/*` と `/health/*` を `API_ORIGIN` へ中継する（`next.config.ts` の rewrites）。ブラウザから見て同一オリジンになるため、バックエンドの Cookie 認証と CSRF をそのまま使える。CORS の設定は不要。`API_ORIGIN` を設定しなければ中継しない。同一オリジンでNginxから配信する場合はNginx側で経路を振り分ける。
+開発中は Next.js が `/api/v1/*` と `/health/*` を `API_ORIGIN` へ中継する（`next.config.ts` の rewrites）。ブラウザから見て同一オリジンになるため、バックエンドの Cookie 認証と CSRF をそのまま使える。CORS の設定は不要。`API_ORIGIN` を設定しなければ中継しない。本番（Vercel）でも同じ仕組みで本番 API へ中継する。
 
-## VPS APIに接続する場合（動作確認済み）
+## 本番（Vercel）
 
-`frontend/.env.local` の接続先を変更する。既存のファイルがある場合は他の設定を残す。
+公開 URL：<https://facility-inspection-web.vercel.app>
 
-```dotenv
-API_ORIGIN=https://facility-api.oybusin.com
-```
+| 設定 | 値 |
+|---|---|
+| Root Directory | `frontend` |
+| Framework | Next.js |
+| 環境変数 | `API_ORIGIN=https://facility-api.oybusin.com` |
+| Node.js | `.nvmrc` と同じメジャーバージョン |
 
-```powershell
-cd frontend
-npm run dev
-```
+ブラウザは Vercel の同じオリジンの `/api/v1/*` を呼び、rewrites が本番 API へ中継する。API の URL をブラウザから直接呼ぶ形や、CORS の全面許可には変えない（Cookie 認証と CSRF 対策の前提が崩れるため）。見学用アカウントはルートの [README](../README.md#デモ) を参照。
 
-設定変更後はNext.jsを再起動する。ブラウザは `http://localhost:3000` を開き、Next.jsのrewritesを通してVPS APIへ接続する。公開APIのURLをブラウザから直接呼ぶ設定に変えたり、CORSを全面許可したりしない。VPSのCookie/CSRF設定に影響するためフロント公開時には改めてHTTPS・Cookie・写真等を確認する。
+### ローカルの画面から本番 API に接続する
 
-VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
-
-2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。
-
-ローカルのDB・APIに戻す場合は `API_ORIGIN=http://localhost:5080` に戻してNext.jsを再起動する。テスト/E2EはローカルAPIを対象にし、VPSのデータを変更しない。
+`.env.local` の `API_ORIGIN` を `https://facility-api.oybusin.com` にして Next.js を再起動する。戻すときは `http://localhost:5080` にする。テストと E2E はローカルの API に対して実行し、本番のデータは変更しない。
 
 ## コマンド
 

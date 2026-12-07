@@ -2,161 +2,166 @@
 
 [![CI](https://github.com/fewioaghwrao/facility-inspection-web/actions/workflows/ci.yml/badge.svg)](https://github.com/fewioaghwrao/facility-inspection-web/actions/workflows/ci.yml)
 
-設計書（作成日：2026-11-21／更新：2026-12-07）
+工場設備の日常点検を、予定の作成から点検の入力・承認まで一貫して扱う Web アプリケーションです。
+デスクトップアプリ（Avalonia / SQLite）として作った設備点検システムを、Next.js と ASP.NET Core、PostgreSQL で Web アプリとして作り直しました。
 
-## 位置付け
+![管理者ダッシュボード](docs/images/screens/admin-dashboard.png)
 
-既存Desktop版（Avalonia / SQLite）の設備点検業務を引き継ぎ、**新規独立リポジトリ `facility-inspection-web`** で構築するWeb版です。既存リポジトリを変更したり、GitHubのPinnedリポジトリを変更したりするものではありません。
+## デモ
 
-設計は**添付されたDesktop版の3設計書**と、合意したWeb全面移行・PostgreSQL・VPS運用を基礎にしています。
+URL：<https://facility-inspection-web.vercel.app/login>
 
-**ローカル実装・試験状況（2026-12-01時点）**：バックエンド（要件定義書4章の業務API）とフロントエンド（点検担当・管理者の全画面）を実装し、ローカル（Docker の PostgreSQL）で動作を確認済み。テストはバックエンド（単体＋統合）143件、フロントエンド（関数・部品）141件、E2E 3件。網羅率は CI で測っている。設計書は実装・動作確認の結果に合わせて改版している（各文書末尾の変更履歴を参照）。
+| ログインID | パスワード | ロール | 担当 |
+|---|---|---|---|
+| `admin` | `XAdminAdmin1234!` | 保全管理者 | ダッシュボード・承認・予定・マスタ管理 |
+| `inspector1` | `Inspector1234!` | 点検担当者 | エアコンプレッサー（平日毎日） |
+| `inspector2` | `Inspector1234!` | 点検担当者 | 冷却水ポンプ（平日毎日） |
+| `inspector3` | `Inspector1234!` | 点検担当者 | 換気ファン・集じん機・純水装置（週1回） |
 
-## ファイル
+- 見学用に公開しているアカウントです。データはすべて架空のデモデータです。
+- 誰でも操作できるため、データが変わっていたり、ログインできなかったりすることがあります（5 回失敗すると 15 分ロックされます）。定期的に初期状態へ戻します。
 
-- [`docs/design/FacilityInspection_要件定義書.md`](docs/design/FacilityInspection_要件定義書.md) — 対象業務、役割、要件ID、非機能、受入条件、現行との変更点
-- [`docs/design/FacilityInspection_基本設計書.md`](docs/design/FacilityInspection_基本設計書.md) — システム・レイヤ構成、画面と導線、ER図、認証、DB/VPS運用、開発戦略
-- [`docs/design/FacilityInspection_詳細設計書.md`](docs/design/FacilityInspection_詳細設計書.md) — 11業務テーブル＋Identity、物理型、制約、API、Use Case、写真・Revision、試験項目
+## 主な機能
 
-- [`docs/deployment/VPS-setup.md`](docs/deployment/VPS-setup.md) — VPS構築・HTTPS・A5M2・一括登録・バックアップ運用
+### 点検担当者
 
-## VPSデモ環境（2026-12-07）
+- **今日の点検**：カレンダーで日付を選び、自分に割り当てられた点検を開始・再開
+- **点検入力**：正常／異常・実施／未実施・数値・テキストの各項目を入力。数値は基準値から異常を自動判定
+- **写真**：項目ごとに撮影・添付（スマートフォンではカメラが開く）
+- **下書き保存と完了**：途中保存、必須項目の確認、差戻し理由を見て修正・再完了
+- **開始の取消**：何も入力していなければ、誤って開始した点検を未実施へ戻せる
 
-| 項目 | 内容 |
+### 保全管理者
+
+- **ダッシュボード**：当日の進捗、承認待ち・差戻し・期限切れ・異常の件数と推移
+- **承認・差戻し**：結果と操作履歴を確認して承認、または理由を付けて差戻し
+- **一覧**：承認待ち、未実施、異常、点検実施状況を条件で絞り込み
+- **予定管理**：カレンダーで予定を追加・変更・取消。設備に合う点検票へ自動で絞り込み
+- **マスタ管理**：工場・設置場所・設備、点検票（版管理・公開）、担当者（無効化・パスワード再設定）
+- **操作履歴**：誰が・いつ・何をしたかを記録し、期間・操作者・種類で検索
+
+### 共通
+
+- 未保存の入力がある状態での画面移動・ログアウト・ブラウザを閉じる操作を警告
+- 他の端末で先に更新されていたら上書きせずに知らせ、最新を読み込み直せる
+
+## スクリーンショット
+
+| 点検担当者：今日の点検 | 点検担当者：点検入力 |
 |---|---|
-| バックエンド | <https://facility-api.oybusin.com>（APIプレフィックス `/api/v1`） |
-| ヘルスチェック | [live](https://facility-api.oybusin.com/health/live) / [ready](https://facility-api.oybusin.com/health/ready) |
-| インフラ | ConoHa VPS、Ubuntu 24.04 LTS、4 vCPU・4GB、Docker Compose、既存Nginx・Let's Encrypt |
-| DB | Facility専用 PostgreSQL 16 Alpine コンテナ（Invoice/FAQと別） |
-| フロント | ローカルNext.jsから `API_ORIGIN=https://facility-api.oybusin.com` で接続・動作確認済み。フロント公開先は未確定 |
-| A5M2 | SSHトンネル（ローカル15433 → VPS loopback 5433）、専用DBロール |
+| ![今日の点検](docs/images/screens/member-schedule.png) | ![点検入力](docs/images/screens/member-inspection-detail.png) |
+| **承認待ち詳細** | **異常詳細** |
+| ![承認待ち詳細](docs/images/screens/admin-approval-detail.png) | ![異常詳細](docs/images/screens/admin-abnormal-detail.png) |
+| **予定管理** | **点検票の編集** |
+| ![予定管理](docs/images/screens/admin-schedules.png) | ![点検票の編集](docs/images/screens/admin-template-detail.png) |
 
-VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。誰でも管理者として操作できるため、VPSには架空のデモデータだけを置き、データの改変・パスワード変更・ロックアウト（5回失敗で15分）が起きたら初期状態へ戻す。
+全 24 画面は [画面一覧](docs/screens.md) にあります。
 
-2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。
+## 技術スタック
 
-A5:SQL Mk-2（A5M2）はSSHトンネル経由で `facility_maintenance` を使用する。点検予定の期間一括追加は `public.bulk_create_inspection_schedules(date,date,boolean,integer)` を呼び出し、予定・未着手実績・監査ログを同一トランザクションで作成する。取消済みを含む既存設備・日付は再登録しない。状態遷移、写真登録はAPI経由とする。
+| 領域 | 技術 |
+|---|---|
+| フロントエンド | Next.js 16（App Router）、React 19、TypeScript、TanStack Query、Tailwind CSS |
+| バックエンド | ASP.NET Core / .NET 10、EF Core 10（Npgsql）、ASP.NET Core Identity |
+| データベース | PostgreSQL 16 |
+| テスト | xUnit、Testcontainers、Vitest、Testing Library、Playwright |
+| CI | GitHub Actions（ビルド・テスト・網羅率・Migration の整合・脆弱性チェック） |
+| インフラ | Vercel（フロントエンド）、VPS（Ubuntu 24.04・Docker Compose・Nginx・Let's Encrypt） |
 
-SQLは `deploy/vps/sql/` に配置。導入・ROLLBACKテスト・本登録は [VPS運用手順](docs/deployment/VPS-setup.md) を参照。登録前バックアップ（DB・DBロール・写真20枚・Data Protectionキー）をVPS外のWindowsへ取得しSHA-256を照合済み。登録後バックアップ・隔離復元試験・直接INSERT権限見直しは残作業。
+## アーキテクチャ
 
-## ローカル開発
-
-### バックエンド
-
-ローカルのPostgreSQL（Docker）とAPIの起動手順は [`backend/README.md`](backend/README.md) を参照。
-
-```powershell
-cd backend
-./scripts/db-up.ps1                          # PostgreSQL 16（127.0.0.1:15432）
-./scripts/db-update.ps1
-./scripts/seed-demo.ps1
-dotnet run --project src/FacilityInspection.Api --launch-profile http   # http://localhost:5080
+```mermaid
+flowchart LR
+    B["ブラウザ"] -->|HTTPS| V["Vercel<br/>Next.js"]
+    V -->|"rewrites<br/>/api/v1/*"| N["Nginx<br/>（VPS）"]
+    N --> A["ASP.NET Core API"]
+    A --> D[("PostgreSQL 16")]
+    A --> P[("写真ストレージ")]
 ```
 
-### フロントエンド
+- **4 層のモジュラーモノリス**（Domain / Application / Infrastructure / Api）。業務ルール・状態遷移・認可は API とドメインに集約
+- **同一オリジンの Cookie 認証**：Next.js の rewrites で API を中継し、HttpOnly Cookie＋CSRF トークンで保護。ログアウトでサーバー側のセッションも失効
+- **楽観的排他**：点検ごとの Revision と DB の一意制約で、同時更新や二重登録を防止
+- **写真**：ファイルと状態付きのメタデータで管理し、定期ジョブで不整合を回復
+- **監査**：業務の更新と同じトランザクションで操作履歴を記録
 
-手順は [`frontend/README.md`](frontend/README.md) を参照。
+詳しくは [アーキテクチャ](docs/architecture.md) を参照してください。
+
+## テスト
+
+| 種類 | 件数 | 内容 |
+|---|---|---|
+| バックエンド（単体） | 87 | 状態遷移、異常判定、マスタの規則、入力の境界値 |
+| バックエンド（統合） | 56 | 実際の PostgreSQL を使った API テスト。認証・認可・CSRF・セッション・同時更新・DB 制約・写真・監査 |
+| フロントエンド（単体・部品） | 141 | 判定・検証の関数、点検入力・写真・承認・予定・点検票・ログインなどの画面部品 |
+| E2E | 3 | 開始→入力→完了→差戻し→修正→承認の流れ、開始取消、ログイン |
+
+網羅率は CI の各ジョブの概要に表示しています。
+
+## ローカルで動かす
+
+必要なもの：.NET 10 SDK、Node.js（`frontend/.nvmrc` のバージョン）、Docker、PowerShell
 
 ```powershell
+# バックエンド（http://localhost:5080）
+cd backend
+./scripts/db-up.ps1        # PostgreSQL 16 を Docker で起動
+./scripts/db-update.ps1    # Migration を適用
+./scripts/seed-demo.ps1    # デモデータを投入
+dotnet run --project src/FacilityInspection.Api --launch-profile http
+
+# フロントエンド（http://localhost:3000）
 cd frontend
 Copy-Item .env.example .env.local
 npm install
-npm run dev                                  # http://localhost:3000（/api/v1 はバックエンドへ中継）
+npm run dev
 ```
 
-`npm run dev` は各画面を**最初に開いたときにその場でコンパイル**するため、初回だけ数秒かかる（2回目以降は速い）。本番に近い速さを確かめるときは `npm run build` のあと `npm start` で起動する。
+ローカルのデモユーザー：`admin` / `Admin1234!`（保全管理者）、`inspector1`〜`inspector3` / `Inspector1234!`（点検担当者）
 
-### CI（GitHub Actions）
+詳しい手順・テストの実行方法は [backend/README.md](backend/README.md) と [frontend/README.md](frontend/README.md) を参照してください。
 
-`.github/workflows/ci.yml`。Pull Request、`main` への push、手動実行（Actions タブの Run workflow）で動く。Backend・Frontend・脆弱性チェックは並列に実行される。
+## リポジトリ構成
 
-| ジョブ | 内容 |
+```text
+facility-inspection-web/
+├── backend/          # ASP.NET Core（src: Domain / Application / Infrastructure / Api、tests: 単体・統合）
+├── frontend/         # Next.js（app / features / components / lib、e2e）
+├── deploy/
+│   ├── local/        # ローカル用の PostgreSQL（Docker Compose）
+│   └── vps/          # 本番用の Compose・Nginx・バックアップ・SQL
+├── docs/
+│   ├── architecture.md
+│   ├── screens.md
+│   ├── design/       # 要件定義書・基本設計書・詳細設計書
+│   └── deployment/   # VPS 構築・運用手順
+└── .github/workflows/ci.yml
+```
+
+## ドキュメント
+
+| 文書 | 内容 |
 |---|---|
-| Backend | restore → Release ビルド → 単体テスト → 統合テスト（Testcontainers で PostgreSQL 16 を一時起動）→ Migration の整合チェック（`dotnet ef migrations has-pending-model-changes`）。網羅率（coverlet → ReportGenerator）をジョブの概要に表示。テスト結果（.trx）と網羅率の HTML は Artifacts に14日保存 |
-| Frontend | `npm ci` → lint → 型チェック（`next typegen` で型を生成してから `tsc`）→ テスト（網羅率つき。ジョブの概要に表示、HTML は Artifacts）→ ビルド |
-| E2E | Backend・Frontend が通ったあと。PostgreSQL（サービスコンテナ）に Migration・デモデータを入れ、API とフロントを起動して Playwright で点検の流れを通す。失敗時はレポート・画面の記録・API ログを Artifacts に保存 |
-| 依存パッケージの脆弱性 | NuGet（推移的な依存を含む）と npm（本番用のみ）の既知の脆弱性。High / Critical があれば失敗 |
+| [アーキテクチャ](docs/architecture.md) | 配置構成、レイヤー、認証、同時更新、写真、運用、テスト |
+| [画面一覧](docs/screens.md) | 全画面のスクリーンショット |
+| [要件定義書](docs/design/FacilityInspection_要件定義書.md) | 対象業務、役割、機能・非機能要件、受入条件 |
+| [基本設計書](docs/design/FacilityInspection_基本設計書.md) | システム構成、画面と導線、業務処理方式、論理データ設計 |
+| [詳細設計書](docs/design/FacilityInspection_詳細設計書.md) | テーブル・制約、ユースケース、API、写真、認証、試験項目 |
+| [VPS 構築・運用手順](docs/deployment/VPS-setup.md) | VPS の構築、HTTPS、保守接続、一括登録、バックアップ |
 
-バックエンドの本番用 Docker イメージはローカルでビルドし、VPSで起動確認済み。CIへの本番ビルド組込みは別途検討する。
+## デスクトップ版からの主な変更
 
-### テスト用ログイン（ローカル専用）
-
-`backend/scripts/seed-demo.ps1`（または `db-reset.ps1`）で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。VPSでは初回のみ明示的にシードし、通常稼働時は `DemoSeed:Enabled=false`。以下はローカル専用値。VPSデモ環境の見学用アカウントは上の「VPSデモ環境」を参照。
-
-| ログインID | パスワード | ロール | 担当・用途 |
-|---|---|---|---|
-| `admin` | `Admin1234!` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
-| `inspector1` | `Inspector1234!` | 点検担当者（Inspector） | エアコンプレッサー（今日の入力途中・差戻し中あり） |
-| `inspector2` | `Inspector1234!` | 点検担当者（Inspector） | 冷却水ポンプ（差戻し中・期限切れあり） |
-| `inspector3` | `Inspector1234!` | 点検担当者（Inspector） | 換気ファン・集じん機・純水装置（週1回） |
-| `inspector9` | `Inspector1234!` | 点検担当者（無効） | ログインできない担当者の表示確認用 |
-
-シードは既存の DB に工場が1件でもあればユーザー以外を追加しない。データを入れ直すときは `backend/scripts/db-reset.ps1`（DB と写真を削除 → Migration → シード）を実行する。
-
-#### デモデータの内容
-
-今日を中心に「過去4週間の実績＋今後2週間の予定」を作る（実行した日によって日付が変わる）。
-
-| 種類 | 内容 |
-|---|---|
-| 工場・場所 | デモ第1工場・デモ第2工場、設置場所5か所 |
-| 設備 | 11台（エアコンプレッサー3、冷却水ポンプ3、換気ファン3、集じん機1、純水製造装置1）。整備中・停止・廃止の設備を1台ずつ含む |
-| 点検票 | 設備種別ごとに5種類（使用中）＋エアコンプレッサーの次の版の下書き |
-| 予定・点検 | 約150件。コンプレッサー・ポンプは平日毎日（inspector1・inspector2）、換気ファン・集じん機・純水装置は週1回（inspector3） |
-| 状態 | 承認済み、承認待ち（直近3日）、差戻し中2件、期限切れの未実施2件、今日の入力途中・完了、今後の予定、取消済み1件 |
-| 異常・写真 | 異常は約1割。異常の項目と一部の外観にサンプル写真（コンプレッサー・ポンプ・換気ファン）約20枚 |
-| 操作履歴 | 予定作成・開始・完了・差戻し・承認・写真追加を、実際の日時で記録（約400件） |
-
-サンプル写真は `backend/src/FacilityInspection.Infrastructure/Seed/SamplePhotos/` の6枚（「Sample」の透かし入り）。公開する場合は、写り込んでいるメーカー名・ロゴの扱いを確認してから使う。
-
-ローカル DB（Docker）に A5:SQL Mk-2 などで接続する場合：Host `127.0.0.1` / Port `15432` / Database `facility_inspection_db`
-
-| ユーザー | パスワード | 用途 |
+| 項目 | デスクトップ版 | Web 版 |
 |---|---|---|
-| `facility_app` | `app_local_only` | 参照・データ確認（アプリと同じ権限。DDL 不可） |
-| `postgres` | `postgres_local_only` | 管理者（テーブル構造の確認など） |
+| 構成 | Avalonia のクライアント＋ローカルの SQLite | Next.js＋ASP.NET Core API＋PostgreSQL |
+| 認証 | 担当者テーブルのローカルハッシュ | ASP.NET Core Identity、Cookie、CSRF 対策、サーバー側セッション |
+| 同時編集 | 想定なし | Revision による楽観的排他と DB の一意制約 |
+| 点検票 | 編集可能 | 版管理。使用済みの版は変更不可で、過去の点検との整合を保つ |
+| 写真 | ローカルのファイル | 非公開ストレージ＋状態つきメタデータ、権限確認つきの配信 |
+| 監査 | 一部の操作のみ | 業務操作・マスタ変更・認証をすべて記録 |
 
-## 重要な設計決定
+## 今後の予定
 
-| テーマ | 採用案 |
-|---|---|
-| 製品 | Desktop版とは別物のWebシステムとして独立 |
-| Frontend | Next.js 16 / TypeScript |
-| Backend | ASP.NET Core Web API / .NET 10、4層モジュラーモノリス |
-| DB | PostgreSQL 16。Facility専用コンテナ・専用DB・専用ロール |
-| Identity | ASP.NET Core Identity / Cookie / CSRF対策 |
-| 点検 | 状態遷移・下書き・異常自動判定・承認/差戻しを維持 |
-| 競合 | Inspection.RevisionとDB一意制約で保護 |
-| 写真 | 非公開ファイルストレージ＋DBメタデータ、回復用ジョブ |
-| バックアップ | PostgreSQLダンプ＋DBロール＋写真＋Data Protectionキーの整合バックアップ |
-| CI | xUnit・PostgreSQL統合・Frontend・E2Eの重要経路 |
-
-## 元Desktop版からの主な変更
-
-1. ローカル認証情報をOperatorからIdentityへ移管。
-2. SQLiteローカルDBの代わりにPostgreSQLへ集中保存。
-3. テンプレートの系列コード＋バージョン固定によって過去点検との整合を向上。
-4. Desktop版のレビュー対象であった未実施一覧のNotStarted判定と、点検結果重複登録のリスクに設計段階で対応。
-5. 画像のストレージ管理、同時編集、認可、監査、運用復旧をWeb用に追加。
-6. Avalonia ViewModel/Viewsは直接移植せず、Next.js画面とAPIの責務へ再配置。
-
-## 進め方と進捗
-
-1. ~~新リポジトリ `facility-inspection-web` に設計書を配置~~（済）
-2. ~~`backend/` に4層の .NET ソリューション、`frontend/` に Next.js を作成~~（済）
-3. ~~PostgreSQL 初期 Migration~~（済）
-4. ~~認証→マスタ→予定→点検→承認→写真→運用の API~~（済）
-5. ~~フロントエンド（点検担当・管理者の全画面）とローカルでの動作確認~~（済）
-6. ~~デモデータの整備（ロール別パスワード、約6週間分の点検、サンプル写真）~~（済）
-7. CI（GitHub Actions：ビルド・テスト・Migration 整合・脆弱性チェック）（作成済み。GitHub 上での初回実行で確認する）
-8. テストの拡充：認証まわり、管理者向け API、入力の境界値、部品テスト、画面の通しテスト（E2E）（作成済み。GitHub 上での初回実行で確認する）
-9. ~~VPSバックエンド配備：Dockerfile、専用DB、Compose、Nginx、DNS/TLS、バックアップ~~（済）
-10. ~~VPS APIを接続先としたフロントの動作確認、A5M2で予定・実績・監査の一括登録~~（2026-12-07済）
-11. 登録後バックアップ・隔離復元試験・直接INSERT権限の見直し・フロント公開先の決定（残）
-
-### 注意
-
-- 本設計の`DEC-01`～`DEC-09`は詳細設計書の「実装前の決定待ち」に記載しています。
-- 旧SQLiteに実データがある場合は、ID、状態、写真、日時、Identity連携を検証する**一方向の移行処理**が別途必要です。
-- 技術パッケージのパッチ番号やVPSのリソース見積りは、実装前の再確認が必要です。
-- 保証された本番運用ドキュメントではなく、ポートフォリオ開発用の設計ベースラインです。
+- ER 図と点検の状態遷移図の追加
+- バックアップの自動化と、隔離した環境での復元試験
+- 写真アップロードとスマートフォン幅の E2E テスト

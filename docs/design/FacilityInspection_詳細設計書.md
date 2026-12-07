@@ -3,15 +3,15 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.9（VPS稼働・保守一括登録を反映） |
+| 文書版 | 0.10 |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-12-07 |
+| 更新日 | 2026-12-08 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
-| 開発対象 | Facility Inspection Web新規リポジトリ |
+| 開発対象 | Facility Inspection Web（`facility-inspection-web`） |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
 | 原典 | Desktop版の要件定義・基本設計・詳細設計 v1.0（2026-08-21） |
 
-> **重要**：これはWeb版の**実装指針**であり、実装済みAPIやテスト結果を記述した文書ではない。型・制約は現行Desktop定義を尊重しつつ、Web用に明示的な変更を含む。実コードとの照合が必要な項目は「未確定」として残す。
+> 本書はWeb版の物理DB・処理契約・API・クラス責務・検証・試験観点を定義する。型・制約はDesktop版の定義を尊重しつつ、Web用に明示的に変更した点を含む（18章末尾）。保留中の事項は18章にまとめる。
 
 ## 1. 文書体系・前提
 
@@ -427,7 +427,7 @@ EF設定の要点：
 6. 初回開始時の`StartedAtUtc`、実施者、Revision増分とAuditLogを保存。
 7. 保存済み結果と紐付いた写真メタデータを返す。`Completed`/`Approved`は再開不可。
 
-### 6.3.1 `CancelInspectionStart`（v0.2追加）
+### 6.3.1 `CancelInspectionStart`
 
 **Request**：`InspectionId`, `ExpectedRevision`。誤って開始した点検を未実施に戻す。
 
@@ -534,7 +534,7 @@ WHERE s.is_cancelled = false
 | GET | `/inspections` | Manager / Inspector（自分のみ） | 点検一覧 |
 | GET | `/inspections/{id}` | Manager / Inspector（本人） | 点検詳細 |
 | PUT | `/inspections/{id}/draft` | Inspector（本人） | 下書き |
-| POST | `/inspections/{id}/cancel-start` | Inspector（本人） | 開始取消（v0.2追加。条件は6.3.1） |
+| POST | `/inspections/{id}/cancel-start` | Inspector（本人） | 開始取消（条件は6.3.1） |
 | POST | `/inspections/{id}/complete` | Inspector（本人） | 完了 |
 | POST | `/inspections/{id}/approve` | Manager | 承認 |
 | POST | `/inspections/{id}/return` | Manager | 差戻し |
@@ -681,7 +681,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 - `AspNetUserRoles`がInspector/MaintenanceManager権限の正本。
 - Operator.IdはAuditやScheduleで参照、AuthUserIdがIdentityユーザーへ紐付く。
 - セッションにOperatorId・Roleだけを永続的な正本として埋め込まず、失効/権限変更が反映される仕組みを組み込む。
-- **サーバー側セッション（v0.8）**：ログインごとにセッションIDを発行し、`asp_net_user_tokens`（LoginProvider=`fi:session`、Name=セッションID、Value=最終利用時刻）に記録する。セッションIDは暗号化された認証チケットのプロパティ（`fi.sid`）に入れ、毎リクエストの検証（`OnValidatePrincipal`）で記録の有無を確かめる。ログアウトは記録を消すため、ログアウト前に写し取られたCookieもその時点で401になる。ほかの端末のセッションは残る（全端末の失効はパスワード再設定・ロール変更のSecurityStamp更新で行う）。最終利用時刻は5分間隔で更新し、期限（`Authentication:ExpireMinutes`）を過ぎた記録はその利用者の次回ログイン時に削除する。テーブルを増やさないためIdentityの既存テーブルを使い、Migrationは不要。この仕組みより前に発行されたCookie（セッションIDなし）は受け付けないので、導入時に1回だけ再ログインが必要。
+- **サーバー側セッション**：ログインごとにセッションIDを発行し、`asp_net_user_tokens`（LoginProvider=`fi:session`、Name=セッションID、Value=最終利用時刻）に記録する。セッションIDは暗号化された認証チケットのプロパティ（`fi.sid`）に入れ、毎リクエストの検証（`OnValidatePrincipal`）で記録の有無を確かめる。ログアウトは記録を消すため、ログアウト前に写し取られたCookieもその時点で401になる。ほかの端末のセッションは残る（全端末の失効はパスワード再設定・ロール変更のSecurityStamp更新で行う）。最終利用時刻は5分間隔で更新し、期限（`Authentication:ExpireMinutes`）を過ぎた記録はその利用者の次回ログイン時に削除する。テーブルを増やさないためIdentityの既存テーブルを使い、Migrationは不要。この仕組みより前に発行されたCookie（セッションIDなし）は受け付けないので、導入時に1回だけ再ログインが必要。
 
 ### 10.2 Cookie/CSRF
 
@@ -690,8 +690,8 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 - GETには副作用を持たせない。ログイン・ログアウトもCSRF脅威モデルに含める。
 - ログイン回数制限・アカウントロックアウト、失敗監査（利用者存在を伏せる）、HTTPS前提。
 - APIエンドポイントが未認証なら302画面遷移ではなく401を返すよう設定。
-- ローカルNext.jsでは `API_ORIGIN=https://facility-api.oybusin.com` を設定し、rewrites経由で同一オリジンのCookie/CSRF動作を確認済み。フロント公開時はHTTPS・Cookie・CSRF・プロキシヘッダーを再検証する。CORSを無条件許可しない。
-- VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。 Identityのロックアウトは5回の失敗で15分間。通常のSeedは無効。見学用に公開する `admin` のパスワードを除き、実パスワード（点検担当・DBロール等）は設計書やGitに記録しない。
+- フロント（Vercel）は `API_ORIGIN=https://facility-api.oybusin.com` を設定し、rewritesで `/api/v1/*` をAPIへ中継する。ブラウザから見て同一オリジンになるため、Cookie認証とCSRF対策をそのまま使う。CORSは開けない。
+- デモ環境では見学用に `admin`（MaintenanceManager。ローカルの初期値とは異なる）と `inspector1`～`inspector3`（Inspector）のパスワードを公開する（値はREADME）。Identityのロックアウトは5回の失敗で15分間。通常の起動ではSeedを無効にする。公開する見学用アカウントのパスワードを除き、実パスワード（DBロール等）は設計書やGitに記録しない。
 
 ### 10.3 認可
 
@@ -760,7 +760,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 | 予定取消 | Cancel | 理由/対象、日時 |
 | 点検開始 | InspectionStart | 実施者、状態変更 |
 | 差戻し後の再開 | InspectionResume（追加） | 状態変更 |
-| 開始取消 | InspectionStartCancel（v0.2追加） | 状態変更（InProgress→NotStarted）、Revision |
+| 開始取消 | InspectionStartCancel | 状態変更（InProgress→NotStarted）、Revision |
 | 下書き保存 | DraftSave（追加） | Revision、更新項目数。入力原本を無制限保存しない |
 | 点検完了 | InspectionComplete | 完了時刻、結果件数、異常数 |
 | 承認 | Approve | 審査者、状態変更 |
@@ -811,7 +811,7 @@ https://facility-api.oybusin.com/api/v1/... -> facility-inspection-api:8080/api/
 https://facility-api.oybusin.com/health/... -> facility-inspection-api:8080/health/...
 ```
 
-Nginxは既存のInvoiceコンテナを共用し、Facilityは独立server_nameでルーティングする。TLS発行とcertbot更新dry-run成功、HTTP→HTTPS、live/ready 200、Invoice/FAQの既存APIも正常確認済み。写真アップロードの上限はNginxとAPIで整合させる。
+Nginxは同じVPS上の既存のコンテナを共用し、Facilityは独立したserver_nameでルーティングする。証明書はLet's Encrypt（certbotで自動更新）。写真アップロードの上限はNginx（`client_max_body_size 32m`）をAPI（1枚10MB）以上にして整合させる。
 
 ### 14.3 設定項目
 
@@ -832,7 +832,7 @@ Nginxは既存のInvoiceコンテナを共用し、Facilityは独立server_name�
 | `DemoSeed__Enabled` | デモデータ投入の可否（本番は`false`） | - |
 | `DemoSeed__ManagerPassword` / `DemoSeed__InspectorPassword` | デモユーザーの初期パスワード（ローカル専用値とは分離。VPS初期Seed時のみ別途設定、通常は設定しない） | ○ |
 
-ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない（例外：見学用に公開するVPSデモの `admin` のパスワード。11章認証の記載を参照）。
+ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない（例外：見学用に公開するVPSデモの `admin`・`inspector1`～`inspector3` のパスワード。11章認証の記載を参照）。
 
 ### 14.4 バックアップ・復元
 
@@ -843,7 +843,7 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 3. DBダンプ、DBロール、写真、Data Protectionキー、Manifest・SHA256SUMSを取得し、VPS外へ退避する。2026-12-07登録前セットはWindowsへの転送・全ファイルSHA-256照合済み。暗号化・保持世代は別途確定。
 4. 復元は新しい隔離環境でDB→写真の順に実施し、Readyの画像Hash・主要FK/件数を照合。成功時の切替手順を用意。
 5. 復元はWeb UIへ開放せず、運用権限を持つ管理者が記録付きで実施する。
-6. バックアップの成否はWeb管理画面に表示しない（v0.2でADM-213を廃止）。サーバー管理者がManifestと`/operations/backups`（監視用）で確認し、失敗・未実行は運用監視で通知する。
+6. バックアップの成否はWeb管理画面に表示しない（ADM-213は廃止）。サーバー管理者がManifestと`/operations/backups`（監視用）で確認し、失敗・未実行は運用監視で通知する。
 
 **注意**：`pg_dump`はDBについてのスナップショットであり、ファイル保存領域まで同時にスナップショット化するものではない。バックアップ一貫性は運用で追加対策が必要。
 
@@ -854,7 +854,7 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 - Nginx/TLS更新を既存運用に統合。既存Invoiceと同一ドメインでパスを共有する場合はルーティング衝突に注意。
 - デプロイ時はMigrationの適用記録・DBバックアップID・イメージタグをログに残す。
 
-### 14.6 デモデータ投入（v0.3追加）
+### 14.6 デモデータ投入
 
 **実行**：`dotnet run --project src/FacilityInspection.Api -- --seed-demo`（ローカルは`scripts/seed-demo.ps1`）。`DemoSeed:Enabled=false`なら終了コード1で拒否し、パスワード2種が未設定でも拒否する。
 
@@ -881,15 +881,15 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 
 **冪等性**：ユーザーは無ければ作る。`FactorySites`が1件でもあれば以降を投入しない。入れ直しは`scripts/db-reset.ps1`（DBボリュームと`.local-storage/photos`を削除→Migration→投入）。
 
-### 14.7 点検予定の期間一括登録（v0.9）
+### 14.7 点検予定の期間一括登録
 
-**適用済みSQL**（`deploy/vps/sql/`）：
+**SQL**（`deploy/vps/sql/`）：
 
 | ファイル | 実行主体・用途 |
 |---|---|
 | `bulk-create-inspection-schedules.sql` | postgresで導入、専用NOLOGINロールとSECURITY DEFINERファンクション |
 | `test-bulk-inspection-schedules.sql` | postgresで実行、保守ロールに切替、ROLLBACK |
-| `register-inspection-schedules-2026-12-18-to-2027-03-31.sql` | A5M2のfacility_maintenanceで本登録 |
+| `register-inspection-schedules-2026-12-18-to-2027-03-31.sql` | 登録の例。A5M2のfacility_maintenanceで実行 |
 
 **インターフェース**：`public.bulk_create_inspection_schedules(p_from_date date, p_to_date date, p_dry_run boolean DEFAULT true, p_expected_insert_count integer DEFAULT NULL)`。返却：candidate_count、existing_count、pending_count、inserted_count、inspection_count、audit_count、batch_id。
 
@@ -899,11 +899,11 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 - 同一設備・同一日付の既存予定は取消済みを含め除外する。期待件数不一致・DB制約違反・各表の登録数不一致は例外で全体を中止する。実行時は他の予定・マスター更新を停止。
 - 予定は `is_cancelled=false`、実績は `status=1 (NotStarted)`・`revision=1`、開始・完了等はNULL。結果・写真は作成しない。IDはPostgreSQL 16の `gen_random_uuid()`。
 - 監査は予定ごとに `action_type=1 (Create)`・`entity_type=2 (InspectionSchedule)`・entity_id=予定ID、operator_id=NULL、after_valueに予定の内容、reasonにsession_user、correlation_idに一括ID、succeeded=true。
-- `facility_schedule_importer` はNOLOGIN、必要なマスター参照と3表のINSERT・必要なRETURNING列のみを許可。SECURITY DEFINERのsearch_path固定、PUBLICの実行権限を剥奪し `facility_maintenance` に限定。既存の予定への直接INSERT権限は導入時に維持、見直しは未実施。認証・監査の直接参照を保守ロールへ付与しない。
+- `facility_schedule_importer` はNOLOGIN、必要なマスター参照と3表のINSERT・必要なRETURNING列のみを許可。SECURITY DEFINERのsearch_path固定、PUBLICの実行権限を剥奪し `facility_maintenance` に限定。保守ロールに残っている予定への直接INSERT権限は取り消す予定。認証・監査の直接参照を保守ロールへ付与しない。
 
-**実機検証 2026-12-07**：事前チェック352件・書込み0、不正期間と期待件数不一致拒否、3表各352件・再実行0件・月別件数・未着手と監査紐付けを確認しROLLBACK。既存予定/実績各144件に復帰。
+- 実績の初期状態・Revision・監査の形式はAPIと同じ形でSQLに直接書いている。ドメインの規則や監査の項目を変えたときは、このファンクションも見直す。
 
-本登録（07:20:48 JST）：2026-12-18～2027-03-31、月別48/100/96/108件。予定・実績各496件、未紐付け0、監査352件、対象352件、全成功。フロント動作確認済み。操作手順はVPS-setup.md。
+**検証**：導入時に `test-bulk-inspection-schedules.sql` で、事前確認（書込みなし）、不正な期間・期待件数の不一致の拒否、3表の登録数・再実行で0件・月別件数・紐付けを確認し、すべてROLLBACKする。実施記録はVPS構築・運用手順（5.1）。
 
 ## 15. テスト詳細（最小セット）
 
@@ -976,11 +976,11 @@ ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永�
 
 ### 15.4 Frontend/E2E
 
-**実装（v0.4）**：部品テストは対象ファイルの隣の `*.test.tsx`（Vitest＋Testing Library。1部品1ファイル：パスワード表示切替、ページ送り、状態表示、確認Dialog、点検項目の入力と異常表示、画面の振り分け）。E2Eは `frontend/e2e/`（Playwright、Chromium）で、テストごとに専用の設備・予定をAPIで作ってから次を画面で操作する：①担当者が開始（確認あり）→入力（基準外で異常表示）→完了→ログアウト確認、管理者が差戻し、担当者が理由を見て修正・再完了、管理者が承認 ②誤開始の取消 ③ログイン失敗の案内とパスワード表示切替。写真のアップロードとスマートフォン幅のE2Eは未実装。
+**配置**：部品テストは対象ファイルの隣の `*.test.tsx`（Vitest＋Testing Library。1部品1ファイル：パスワード表示切替、ページ送り、状態表示、確認Dialog、点検項目の入力と異常表示、画面の振り分け）。E2Eは `frontend/e2e/`（Playwright、Chromium）で、テストごとに専用の設備・予定をAPIで作ってから次を画面で操作する：①担当者が開始（確認あり）→入力（基準外で異常表示）→完了→ログアウト確認、管理者が差戻し、担当者が理由を見て修正・再完了、管理者が承認 ②誤開始の取消 ③ログイン失敗の案内とパスワード表示切替。写真のアップロードとスマートフォン幅のE2Eは未実装。
 
-**拡充（v0.6）**：業務の要になる画面を部品テストで確かめる（APIと画面遷移はモックに置き換え、共通の描画補助は `frontend/test-utils.tsx`）。点検入力（下書き保存の内容とRevision、数値不正で保存しない、未保存のまま完了すると先に保存してそのRevisionで完了、必須未入力の一覧、他の端末で更新されたときの警告と再読込、開始取消を出す条件、差戻しの理由表示と再開、未実施の開始確認、承認済みは閲覧のみ）、写真（追加・保存処理中の案内・失敗理由・削除確認・閲覧のみ）、ログアウト確認（本人の表示、未保存警告、通信失敗でもログイン画面へ）、未保存の移動確認（リンク、ブラウザを閉じる前の警告、フォームが消えたら解除）、今日の点検（状態ごとの操作、開始確認、差戻しは確認なし、失敗の表示、0件の案内）、ログイン（入力が揃うまで送信不可、失敗の案内、戻り先は自サイト内のみ、ログアウト完了の案内）。
+**担当者画面**：業務の要になる画面を部品テストで確かめる（APIと画面遷移はモックに置き換え、共通の描画補助は `frontend/test-utils.tsx`）。点検入力（下書き保存の内容とRevision、数値不正で保存しない、未保存のまま完了すると先に保存してそのRevisionで完了、必須未入力の一覧、他の端末で更新されたときの警告と再読込、開始取消を出す条件、差戻しの理由表示と再開、未実施の開始確認、承認済みは閲覧のみ）、写真（追加・保存処理中の案内・失敗理由・削除確認・閲覧のみ）、ログアウト確認（本人の表示、未保存警告、通信失敗でもログイン画面へ）、未保存の移動確認（リンク、ブラウザを閉じる前の警告、フォームが消えたら解除）、今日の点検（状態ごとの操作、開始確認、差戻しは確認なし、失敗の表示、0件の案内）、ログイン（入力が揃うまで送信不可、失敗の案内、戻り先は自サイト内のみ、ログアウト完了の案内）。
 
-**管理者画面（v0.7）**：判断の処理を純粋な関数に分けて単体テストし（点検票の項目の検証と送信内容 `templateRows.ts`、予定の設備と点検票の絞り込み `scheduleForm.ts`、サーバーの項目別エラーの取り出し）、画面は部品テストで確かめる。承認・差戻し（判断できる状態の条件、確認後に表示時のRevisionで送る、理由は前後の空白を除き500文字まで、理由の不備はダイアログ内、先に処理されていたら警告して再読込）、予定の登録・変更（稼働中の設備・有効な点検票・有効な担当者だけを選択肢にする、設備の種別に合う点検票への絞り込みと自動選択、当日以降、サーバーの検証・重複エラーの表示、稼働中でなくなった設備の表示）、点検票の編集（保存・公開を押せる条件、項目の追加・並べ替え・削除、下限＞上限などの検証、公開と同時の使用中切替、下書きの削除、公開済みの版の新版作成・使用中切替）。
+**管理者画面**：判断の処理を純粋な関数に分けて単体テストし（点検票の項目の検証と送信内容 `templateRows.ts`、予定の設備と点検票の絞り込み `scheduleForm.ts`、サーバーの項目別エラーの取り出し）、画面は部品テストで確かめる。承認・差戻し（判断できる状態の条件、確認後に表示時のRevisionで送る、理由は前後の空白を除き500文字まで、理由の不備はダイアログ内、先に処理されていたら警告して再読込）、予定の登録・変更（稼働中の設備・有効な点検票・有効な担当者だけを選択肢にする、設備の種別に合う点検票への絞り込みと自動選択、当日以降、サーバーの検証・重複エラーの表示、稼働中でなくなった設備の表示）、点検票の編集（保存・公開を押せる条件、項目の追加・並べ替え・削除、下限＞上限などの検証、公開と同時の使用中切替、下書きの削除、公開済みの版の新版作成・使用中切替）。
 
 - 管理者ログイン→設備/テンプレート確認→予定登録→担当者ログイン→開始→入力/写真→下書き→再開→完了→管理者承認。
 - 完了後に差戻しと承認を両方実行できないこと、差戻しからの再開を別シナリオで試験。
@@ -1001,11 +1001,11 @@ Pull Request
   -> Security/dependency checks
 ```
 
-実装の形が固まるまではテストケースとCIの段階追加を許容するが、VPS公開前に認可・制約・Migration・写真の重要経路を必須ゲートとする。
+認可・制約・Migration・写真の重要経路を必須ゲートとし、すべてCIで実行する。
 
-**網羅率（v0.5）**：Backend は coverlet（単体＋統合）を ReportGenerator でまとめ、Frontend は Vitest（v8）で測る。どちらも CI のジョブ概要（Summary）に表を出し、HTML のレポートを Artifacts に保存する。基準値による失敗はまだ設けない（現状を把握してから決める）。E2E の実行分は網羅率に含めない。
+**網羅率**：Backend は coverlet（単体＋統合）を ReportGenerator でまとめ、Frontend は Vitest（v8）で測る。どちらも CI のジョブ概要（Summary）に表を出し、HTML のレポートを Artifacts に保存する。基準値による失敗はまだ設けない（現状を把握してから決める）。E2E の実行分は網羅率に含めない。
 
-**実装（v0.3／v0.4）**：`.github/workflows/ci.yml`。Backend（Release build、単体、統合〔Testcontainers〕、`has-pending-model-changes`）、Frontend（lint、`next typegen`＋`tsc`、Vitest、build）、依存パッケージの脆弱性（NuGet・npm本番依存、High/Critical で失敗）を並列実行。BackendとFrontendが通ったあとにE2E（PostgreSQLのサービスコンテナにMigration・デモデータを入れ、APIとフロントを起動してPlaywright）を実行する。本番イメージのビルド確認は未実装。
+**実装**：`.github/workflows/ci.yml`。Backend（Release build、単体、統合〔Testcontainers〕、`has-pending-model-changes`）、Frontend（lint、`next typegen`＋`tsc`、Vitest、build）、依存パッケージの脆弱性（NuGet・npm本番依存、High/Critical で失敗）を並列実行。BackendとFrontendが通ったあとにE2E（PostgreSQLのサービスコンテナにMigration・デモデータを入れ、APIとフロントを起動してPlaywright）を実行する。本番イメージのビルド確認は未実装。
 
 ## 16. 旧Desktop版との対応表
 
@@ -1049,21 +1049,21 @@ Pull Request
 | WEB-ADM-007/008 | 6.6, 7 | D-01～03, API-10 |
 | WEB-ADM-009～012 | 4, 6.1/6.8/6.9, 7 | DB-02/03/09 |
 | WEB-ADM-013 | 12 | DB-08 |
-| WEB-ADM-014（v0.2廃止） | 14.4（運用で確認） | Backup Drill |
+| WEB-ADM-014（廃止） | 14.4（運用で確認） | Backup Drill |
 
-## 18. 実装前の決定待ち・整合性レビュー
+## 18. 決定事項と保留事項
 
-| ID | 内容 | 決定方法 |
-|---|---|---|
-| DEC-01 | Next.js配信先とFacility用ホスト名 | APIは https://facility-api.oybusin.com に確定、Next.jsローカルから接続確認済み。公開先のみ未確定 |
-| DEC-02 | 写真1枚の最大バイト数・ピクセル数 | 実運用・VPS容量から設定値決定 |
-| DEC-03 | バックアップ頻度・保持世代・RPO/RTO | VPS容量・復元試験に合わせて決定 |
-| DEC-04 | 旧データを移行するかデモ用新規DBとするか | 既存SQLite実データ有無で決定 |
-| DEC-05 | 旧TemplateCodeの生成規則 | 既存テンプレート一覧・命名規約を確認 |
-| DEC-06 | Auth/Operatorの詳細ユーザー登録フロー | メール登録を使うか管理者発行のみか確定（初期案：管理者発行） |
-| DEC-07 | 写真メタの削除後保持期間 | 運用上の監査・保存ポリシーを確定 |
-| DEC-08 | APIをControllersで統一するかFeature Endpointsへ変更するか | 本書はControllers採用として製造開始 |
-| DEC-09 | 集計専用`/dashboard` API | 画面デザイン時にQueryと返却形式を確定 |
+| ID | 内容 | 状態 | 結論・決定方法 |
+|---|---|---|---|
+| DEC-01 | Next.jsの配信先とホスト名 | 決定 | 画面はVercel（`facility-inspection-web.vercel.app`）、APIは `facility-api.oybusin.com`。rewritesで同一オリジンとして中継 |
+| DEC-02 | 写真1枚の最大バイト数・ピクセル数 | 決定 | 10MB、4,000万画素、縦横12,000px、1項目10枚まで（設定 `Storage:*` で変更可） |
+| DEC-03 | バックアップ頻度・保持世代・RPO/RTO | 保留 | VPS容量・復元試験の結果に合わせて決定 |
+| DEC-04 | 旧データを移行するかデモ用新規DBとするか | 保留 | 既存SQLiteの実データの有無で決定（現在の公開環境はデモ用の新規DB） |
+| DEC-05 | 旧TemplateCodeの生成規則 | 保留 | 旧データを移行する場合に決定（現在は管理者が点検票作成時に入力） |
+| DEC-06 | ユーザー登録フロー | 決定 | 管理者が発行する（担当者画面で作成・パスワード再設定） |
+| DEC-07 | 写真メタの削除後保持期間 | 保留 | 運用上の監査・保存ポリシーを確定 |
+| DEC-08 | ControllersかFeature Endpointsか | 決定 | Controllersで統一 |
+| DEC-09 | 集計専用`/dashboard` API | 決定 | `GET /dashboard` に当日・期限超過・承認待ち・差戻し中・異常・推移・先頭5件をまとめる |
 
 **本書で明示的に変更した部分**：Identityへの認証分離、テンプレート系列コードと版管理、点検Resultの空値生成＋閾値スナップショット、写真の独立APIと状態管理、PostgreSQL部分UNIQUE、Revision競合、VPSバックアップ運用。
 
@@ -1080,8 +1080,9 @@ Pull Request
 | 0.7 | 2026-11-30 | 管理者画面の単体・部品テスト：承認・差戻し、予定の登録・変更、点検票の編集（15.4） |
 | 0.8 | 2026-12-01 | ログアウト時のサーバー側セッション失効（7章 auth/logout・10.1・12章）、試験 API-20～23（15.3） |
 | 0.9 | 2026-12-07 | VPS専用DB・公開API・認証情報運用・一括登録のSQL/権限/試験結果を反映（4.1・5.2・7・10・12・14・18） |
+| 0.10 | 2026-12-08 | 公開向けに整理：フロントのVercel配信（10.2）、決定事項の整理（18章）、作業記録を手順書へ移し本文から版の注記を除去（14.2・14.7・15.4・15.5） |
 
-- Desktop資料：`FacilityInspection_要件定義書(1).md`、`FacilityInspection_基本設計書(1).md`、`FacilityInspection_詳細設計書(1).md`（2026-08-21）。
+- Desktop版（`facility-inspection-app`）の要件定義書・基本設計書・詳細設計書（文書版1.0、2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>
 - Npgsql EF Core: <https://www.npgsql.org/efcore/>
 - ASP.NET Core Antiforgery: <https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0>

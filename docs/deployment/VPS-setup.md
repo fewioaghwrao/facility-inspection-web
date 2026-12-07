@@ -1,10 +1,19 @@
 # Facility Inspection: VPS構築・運用手順
 
-2026-12-07更新 / ConoHa 4GB・4 vCPU / Ubuntu 24.04 LTS。既存Invoice・FAQを維持し、Facilityのバックエンドと専用PostgreSQL 16を配備済み。公開APIは <https://facility-api.oybusin.com>。ローカルNext.jsから接続して動作確認済み（フロント公開先は未決定）。
+Facility Inspection Web の API と DB を VPS に構築・運用する手順です。画面（Next.js）は Vercel で配信します。
+
+| 項目 | 内容 |
+|---|---|
+| 公開 URL | 画面：<https://facility-inspection-web.vercel.app>、API：<https://facility-api.oybusin.com> |
+| VPS | ConoHa（4 vCPU・4GB）、Ubuntu 24.04 LTS。同じ VPS 上のほかのアプリ（Invoice・FAQ）の Nginx を共用 |
+| 構成 | `deploy/vps/compose.prod.yml`：API、PostgreSQL 16、Migration 専用コンテナ |
+| 記載中の値 | `<VPS_IP>`・`<SSH鍵>` は環境ごとの値に置き換える。パスワード類は `.env` にだけ置き、Git に入れない |
+
+全体構成は [アーキテクチャ](../architecture.md) を参照。
 
 ## 1. ローカル作業
 
-リポジトリの `feature/vps-deployment`（2026-12-07時点のSQL導入コミット `1b2121b`）を使用する。変更はGitで管理し、VPSは `git pull --ff-only` で反映。ソース更新時に `git diff`、`dotnet test`、必要に応じてDockerビルドを実施。秘密情報はGitにコミットしない。
+リポジトリの `main` ブランチを使用する。変更はGitで管理し、VPSは `git pull --ff-only` で反映。ソース更新時に `git diff`、`dotnet test`、必要に応じてDockerビルドを実施。秘密情報はGitにコミットしない。
 
 以下の初期構築コマンドは新規構築時のみ実行する。既存稼働環境の.env、DB Volume、写真、キーを上書き・削除しない。
 
@@ -50,7 +59,7 @@ docker compose -f compose.prod.yml ps
 
 ## 4. Nginx / DNS / TLS（初期構築・変更時）
 
-確定ホストは `facility-api.oybusin.com`。Aレコード（163.44.124.217）を権威DNS ns-rs1/ns-rs2.gmoserver.jpへ追加済み。VPSへの名前解決確認済み。AAAAは実際にIPv6で到達可能な場合に設定。現在の既存Nginxの設定は以下。
+確定ホストは `facility-api.oybusin.com`。Aレコード（`<VPS_IP>`）を権威DNSへ追加済み。VPSへの名前解決確認済み。AAAAは実際にIPv6で到達可能な場合に設定。現在の既存Nginxの設定は以下。
 
 `/home/deploy/apps/Invoice-management-system-lite/deploy/nginx/default.conf`
 
@@ -84,12 +93,12 @@ sudo certbot renew --cert-name facility-api.oybusin.com --dry-run --run-deploy-h
 Windows PowerShell:
 
 ```powershell
-ssh -i "$HOME\.ssh\id_ed25519_conoha" -o ExitOnForwardFailure=yes -N -L 127.0.0.1:15433:127.0.0.1:5433 deploy@163.44.124.217
+ssh -i "$HOME\.ssh\<SSH鍵>" -o ExitOnForwardFailure=yes -N -L 127.0.0.1:15433:127.0.0.1:5433 deploy@<VPS_IP>
 ```
 
 A5M2: PostgreSQL / 127.0.0.1 / 15433 / facility_inspection_db / facility_maintenance / .envで生成した専用パスワード。まずSELECTを確認。新規マスターのID・外部キー・制約は詳細設計に従う。ロールの権限にないテーブルは操作しない。
 
-### 5.1 A5M2点検予定一括登録（導入・検証済み）
+### 5.1 A5M2点検予定一括登録
 
 新規環境でファンクションを導入する場合はVPS上で次を実行する。現環境では2026-12-07に導入済み。テストSQLは対象期間が空の初回登録前専用であり、登録済みの現環境にそのまま再実行しない。
 
@@ -162,33 +171,32 @@ GROUP BY correlation_id ORDER BY MIN(occurred_at_utc) DESC;"
 
 復元は隔離環境で行い、DB・ロール・ファンクション・写真・認証キー・ログイン・点検を検証する。稼働DBへ自動復元しない。自動バックアップ、保持世代・暗号化、RPO/RTO、復元試験は次段階。
 
-## 7. フロント接続・認証確認
+## 7. フロント（Vercel）と認証の確認
 
-`frontend/.env.local` に以下を設定してNext.jsを再起動する。
+Vercel のプロジェクトは `frontend` を Root Directory にし、環境変数 `API_ORIGIN=https://facility-api.oybusin.com` を設定する。ブラウザは Vercel の同じオリジンの `/api/v1/*` を呼び、Next.js の rewrites が API へ中継する。API の URL をブラウザから直接呼ぶ形や、CORS の全面許可には変えない。
 
-```dotenv
-API_ORIGIN=https://facility-api.oybusin.com
-```
-
-ブラウザはローカルNext.js（http://localhost:3000）を開く。相対経路のAPIアクセスをrewritesでHTTPSのVPS APIへ中継し、ブラウザ上の同一オリジンを維持する。VPSにフロント自体は未配備。
+ローカルの画面から本番 API に接続する場合は、`frontend/.env.local` の `API_ORIGIN` を同じ値にして Next.js を再起動する。
 
 | ログインID | 用途・状態 |
 |---|---|
-| admin | MaintenanceManager。パスワード `XAdminAdmin1234!`（見学者用に公開）。2026-12-04にパスワード再設定・ロック解除済み |
-| inspector1～3 | Inspector、各担当設備 |
+| admin | MaintenanceManager。パスワード `XAdminAdmin1234!`（見学者用に公開） |
+| inspector1～3 | Inspector、各担当設備。パスワード `Inspector1234!`（見学者用に公開。ローカルの初期値と同じ） |
 | inspector9 | 無効、ログイン不可 |
 
-ローカル初期値（`Admin1234!` 等）とVPSのパスワードは異なる。VPSではロックアウト設定（5回失敗、15分）を維持する。見学者が admin でパスワード変更・データ改変・ロックアウトを起こした場合は、管理者パスワードの再設定またはバックアップからの復元で初期状態へ戻す。公開する admin のパスワード以外（点検担当・DBロール・.env）はGit・ログに記載しない。
+admin のパスワードはローカルの初期値（`Admin1234!`）と異なる。点検担当はローカルと同じ値。VPSではロックアウト設定（5回失敗、15分）を維持する。見学者がパスワード変更・データ改変・ロックアウトを起こした場合は、管理者パスワードの再設定またはバックアップからの復元で初期状態へ戻す。公開する admin・inspector1～3 のパスワード以外（DBロール・.env など）はGit・ログに記載しない。
 
-## 8. 実施状況（2026-12-07）
+## 8. 作業記録と残作業
 
-- [x] 2GB→4GB増強、OSメンテナンス後にInvoice/FAQ動確
-- [x] Dockerビルド、Migration、初期Seed、API・DB稼働
-- [x] DNS、HTTPS、certbot更新dry-run、既存サービスの正常性
-- [x] VPS API接続によるフロントログイン・一括登録後の画面動作確認
-- [x] A5M2接続、一括登録SQL導入、ROLLBACK・本登録・監査・整合性確認
-- [x] 登録前DB・DBロール・写真・認証キーバックアップ、Windows転送とハッシュ照合
-- [ ] 登録後バックアップ、隔離復元試験
-- [ ] 直接INSERT権限・post-migrate.sqlの見直し
-- [ ] 定期バックアップ、暗号化・世代管理、監視方針
-- [ ] フロント公開先決定・公開環境でのCookie/CSRF・写真等の再検証
+| 日付 | 内容 |
+|---|---|
+| 2026-12-04 | VPS を 2GB→4GB に増強。Docker ビルド・Migration・初期シード・API と DB の稼働。DNS・HTTPS・certbot 更新の dry-run、既存サービスの正常性を確認。admin のパスワードを再設定 |
+| 2026-12-07 | A5M2 の接続、一括登録 SQL の導入・ROLLBACK 試験・本登録（352件）・監査と整合の確認。登録前のバックアップ（DB・DB ロール・写真・認証キー）を VPS 外へ転送しハッシュを照合 |
+| 2026-12-08 | フロントを Vercel で公開（<https://facility-inspection-web.vercel.app>） |
+
+残作業：
+
+- [ ] 公開環境での Cookie・CSRF・写真（10MB 近い写真のアップロード）・スマートフォン幅の確認
+- [ ] 登録後のバックアップ、隔離した環境での復元試験
+- [ ] 保守ロールの直接 INSERT 権限の取り消しと `post-migrate.sql` への反映
+- [ ] 定期バックアップ、暗号化・世代管理、監視
+- [ ] 見学者の操作で変わったデモ環境を初期状態へ戻す手順の整備

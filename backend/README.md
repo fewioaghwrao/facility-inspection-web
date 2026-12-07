@@ -2,16 +2,16 @@
 
 設計書 `docs/design/` に基づく API サーバー。4層のモジュラーモノリス（Domain / Application / Infrastructure / Api）。
 
-## VPS稼働環境
+## 本番環境
 
-- APIベースURL: <https://facility-api.oybusin.com>（`/api/v1`）
-- `/health/live`、`/health/ready` はHTTPSで200 Healthyを確認済み。HTTPはHTTPSへリダイレクト。
-- `deploy/vps/compose.prod.yml`：`api`（.NET 10/8080内部）、`db`（PostgreSQL 16 Alpine、VPS loopback 5433）、`migrate`（tools profile）。Nginxは既存Invoiceのものを共用。
-- 認証キーは `/app/keys` の永続Volume、写真はホストの `/home/deploy/data/facility-inspection/photos`。通常起動は `DemoSeed__Enabled=false`。
-- VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
-- 2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。
+| 項目 | 内容 |
+|---|---|
+| API | <https://facility-api.oybusin.com>（`/api/v1`）。ヘルスチェック：`/health/live`、`/health/ready` |
+| 構成 | `deploy/vps/compose.prod.yml`：`api`（.NET 10、内部 8080）、`db`（PostgreSQL 16）、`migrate`（Migration 専用。`tools` プロファイル） |
+| 永続化 | 認証キー（Data Protection）は永続ボリューム、写真はホストのディレクトリ |
+| デモデータ | 通常の起動では投入しない（`DemoSeed__Enabled=false`）。初期構築時だけ明示的に投入する |
 
-手順は [VPS-setup.md](../docs/deployment/VPS-setup.md) を参照。開発用Swagger・ローカルの初期認証情報はVPSに適用しない。
+見学用アカウントはルートの [README](../README.md#デモ) を参照。構築・運用の手順は [VPS 構築・運用手順](../docs/deployment/VPS-setup.md) にまとめている。開発用の Swagger とローカルの初期パスワードは本番では使わない。
 
 ## 前提
 
@@ -81,7 +81,23 @@ DB を作り直すときは `./scripts/db-reset.ps1`（ボリュームと写真�
 | `inspector1`～`inspector3` | Inspector | `Inspector1234!` |
 | `inspector9` | Inspector（無効） | `Inspector1234!`（ログイン不可） |
 
-パスワードは `appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。以下の値はローカル専用。VPSでは初回のみ環境変数で別途指定して明示投入し、通常稼働は `DemoSeed:Enabled=false`。
+パスワードは `appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。上の値はローカル専用で、本番では初期構築時に環境変数で別の値を指定する。
+
+#### デモデータの内容
+
+今日を中心に「過去4週間の実績＋今後2週間の予定」を作る（実行した日によって日付が変わる）。
+
+| 種類 | 内容 |
+|---|---|
+| 工場・場所 | デモ第1工場・デモ第2工場、設置場所5か所 |
+| 設備 | 11台（エアコンプレッサー3、冷却水ポンプ3、換気ファン3、集じん機1、純水製造装置1）。整備中・停止・廃止の設備を1台ずつ含む |
+| 点検票 | 設備種別ごとに5種類（使用中）＋エアコンプレッサーの次の版の下書き |
+| 予定・点検 | 約150件。コンプレッサー・ポンプは平日毎日（inspector1・inspector2）、換気ファン・集じん機・純水装置は週1回（inspector3） |
+| 状態 | 承認済み、承認待ち（直近3日）、差戻し中2件、期限切れの未実施2件、今日の入力途中・完了、今後の予定、取消済み1件 |
+| 異常・写真 | 異常は約1割。異常の項目と一部の外観にサンプル写真（コンプレッサー・ポンプ・換気ファン）約20枚 |
+| 操作履歴 | 予定作成・開始・完了・差戻し・承認・写真追加を、実際の日時で記録（約400件） |
+
+サンプル写真は `Seed/SamplePhotos/` の6枚（「Sample」の透かし入り）。
 
 デモデータは `src/FacilityInspection.Infrastructure/Seed/DemoDataBuilder.cs` が組み立てる（状態遷移はドメインのメソッドを通す）。サンプル写真は `Seed/SamplePhotos/*.jpg` を埋め込みリソースとして持ち、通常のアップロードと同じく写真ストレージ（`.local-storage/photos`）へ保存する。シードは工場が1件でもあればユーザー以外を追加しないので、入れ直すときは `./scripts/db-reset.ps1` を使う（DB と一緒に `.local-storage/photos` も削除してから入れ直す）。
 
@@ -200,17 +216,17 @@ backend/
 - 変更・取消は点検の Revision を進める。点検開始と同時に走った場合はどちらか一方が 409 になる（開始済みなら 409 `schedule_locked`）
 - 点検実績が欠損した移行データも `inspectionStatus = NotStarted`（`inspectionId = null`）として扱い、`status=NotStarted` の絞り込みに含める
 
-### VPSでの予定一括登録（A5M2）
+### 本番での予定の一括登録（A5:SQL Mk-2）
 
-A5:SQL Mk-2（A5M2）はSSHトンネル経由で `facility_maintenance` を使用する。点検予定の期間一括追加は `public.bulk_create_inspection_schedules(date,date,boolean,integer)` を呼び出し、予定・未着手実績・監査ログを同一トランザクションで作成する。取消済みを含む既存設備・日付は再登録しない。状態遷移、写真登録はAPI経由とする。
+保守用の A5:SQL Mk-2（A5M2）から SSH トンネル経由で、保守ロール `facility_maintenance` で接続する。点検予定の期間一括追加は `public.bulk_create_inspection_schedules(date,date,boolean,integer)` を呼び出し、予定・未着手実績・監査ログを同一トランザクションで作成する。取消済みを含む既存設備・日付は再登録しない。状態遷移、写真登録はAPI経由とする。
 
 - 導入：`deploy/vps/sql/bulk-create-inspection-schedules.sql`（postgres管理者で実行）。
-- テスト：`test-bulk-inspection-schedules.sql`（同一DBでROLLBACK、異常系・重複・3表整合性を検証済み）。
-- 本登録：`register-inspection-schedules-2026-12-18-to-2027-03-31.sql`（A5M2の保守ロール）。
+- テスト：`test-bulk-inspection-schedules.sql`（すべて ROLLBACK で、異常系・重複・3表の整合を確認する）。
+- 登録の例：`register-inspection-schedules-2026-12-18-to-2027-03-31.sql`（A5M2 の保守ロールで実行）。
 - 一括登録用のNOLOGINロール `facility_schedule_importer` が限定権限で処理する。任意SQLや認証テーブルの参照権限を保守ロールへ付与しない。
 - 日次4設備は月～金、週次4設備は木曜、祝日除外なし。期間はJSTの当日以降・最大366日。事前確認後の本登録は想定件数指定必須。
 - 実績は `NotStarted=1`、`revision=1`。点検結果・写真は生成しない。監査は `Create=1` / `InspectionSchedule=2`、操作者IDはNULL、理由にDBの `session_user`、共通correlation_idを記録。
-- 直接INSERT権限は従来のまま残っている。将来は取り消して `post-migrate.sql` に反映する（未実施）。
+- 保守ロールには点検予定への直接 INSERT 権限が残っている。今後取り消し、`post-migrate.sql` にも反映する。
 
 ## 点検API
 
@@ -330,7 +346,7 @@ A5:SQL Mk-2（A5M2）はSSHトンネル経由で `facility_maintenance` を使�
 
 - `restore-local.ps1` はハッシュを確認してから DB（`pg_restore --clean`）と写真を戻し、DB 上の Ready 写真がすべて存在しサイズ・ハッシュが一致するかを検証する
 - 状態は「最新の実行が失敗 → `Failed`」「最後の成功から `Backup:WarnAfterHours`（既定26時間）超 → `Stale`」で判定する
-- VPSでは `deploy/vps/scripts/backup.sh --maintenance-window` によりDB・Ready写真を取得。2026-12-07にDBロール・認証キーも別途収集し、統合セットをWindowsへSCP転送、SHA-256照合済み。登録後バックアップ、暗号化・世代管理の確定、隔離復元試験は残作業（詳細はVPS手順書、DEC-03）。
+- 本番では `deploy/vps/scripts/backup.sh --maintenance-window` で DB と Ready 写真を取得する。DB のロールと認証キーは同じ停止時間中に別途取得する（[VPS 構築・運用手順](../docs/deployment/VPS-setup.md) 6章）。
 
 ## 設計書からの補足・決定事項
 
@@ -362,10 +378,8 @@ A5:SQL Mk-2（A5M2）はSSHトンネル経由で `facility_maintenance` を使�
 | デモデータ | `--seed-demo` で明示実行（`DemoSeed:Enabled` が true の環境のみ）。ロール別パスワード、今日を中心に過去4週間＋今後2週間、サンプル写真は埋め込みリソース |
 | Application 層の EF Core 参照 | `DbSet`・非同期 LINQ のためだけに `Microsoft.EntityFrameworkCore` を参照（Npgsql・Identity は Infrastructure） |
 
-## 次のステップ
+## 今後の課題
 
-バックエンドはVPSに配備済み。ローカルとVPS API接続のフロント動作・A5M2の一括登録を確認済み。
-
-1. 点検予定への直接INSERT権限の見直し（post-migrate.sqlも整合させる）
-2. 登録後バックアップと隔離環境での復元訓練（DB・DBロール・写真・認証キー・ファンクション）
-3. 定期バックアップ・保持世代・フロント公開先の決定
+1. 保守ロールの点検予定への直接 INSERT 権限を取り消す（`post-migrate.sql` も合わせる）
+2. バックアップの自動化（DB のロール・認証キーを含めた統合、暗号化、世代管理）
+3. 隔離した環境での復元試験（DB・DB のロール・写真・認証キー・ファンクション）
