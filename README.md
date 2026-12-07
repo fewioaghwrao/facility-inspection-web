@@ -31,7 +31,7 @@
 | フロント | ローカルNext.jsから `API_ORIGIN=https://facility-api.oybusin.com` で接続・動作確認済み。フロント公開先は未確定 |
 | A5M2 | SSHトンネル（ローカル15433 → VPS loopback 5433）、専用DBロール |
 
-VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。
+VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。誰でも管理者として操作できるため、VPSには架空のデモデータだけを置き、データの改変・パスワード変更・ロックアウト（5回失敗で15分）が起きたら初期状態へ戻す。
 
 2026-12-07：VPS APIを接続先としたフロントエンド動作確認済み。点検予定352件・未着手実績352件・監査ログ352件を一括登録し、予定/実績496件・未紐付け0件、監査352件（全成功）を確認。
 
@@ -81,11 +81,11 @@ npm run dev                                  # http://localhost:3000（/api/v1 �
 
 ### テスト用ログイン（ローカル専用）
 
-`backend/scripts/seed-demo.ps1`（または `db-reset.ps1`）で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。VPSでは初回のみ明示的にシードし、通常稼働時は `DemoSeed:Enabled=false`。以下はローカル専用値でありVPSの認証情報ではない。
+`backend/scripts/seed-demo.ps1`（または `db-reset.ps1`）で投入される架空のデモユーザー。パスワードは `backend/src/FacilityInspection.Api/appsettings.Development.json` の `DemoSeed:ManagerPassword` / `DemoSeed:InspectorPassword`。VPSでは初回のみ明示的にシードし、通常稼働時は `DemoSeed:Enabled=false`。以下はローカル専用値。VPSデモ環境の見学用アカウントは上の「VPSデモ環境」を参照。
 
 | ログインID | パスワード | ロール | 担当・用途 |
 |---|---|---|---|
-| `admin` | `XAdminAdmin1234!` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
+| `admin` | `Admin1234!` | 保全管理者（MaintenanceManager） | 管理者ダッシュボード `/admin` |
 | `inspector1` | `Inspector1234!` | 点検担当者（Inspector） | エアコンプレッサー（今日の入力途中・差戻し中あり） |
 | `inspector2` | `Inspector1234!` | 点検担当者（Inspector） | 冷却水ポンプ（差戻し中・期限切れあり） |
 | `inspector3` | `Inspector1234!` | 点検担当者（Inspector） | 換気ファン・集じん機・純水装置（週1回） |

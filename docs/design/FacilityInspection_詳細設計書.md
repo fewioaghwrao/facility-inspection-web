@@ -691,7 +691,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 - ログイン回数制限・アカウントロックアウト、失敗監査（利用者存在を伏せる）、HTTPS前提。
 - APIエンドポイントが未認証なら302画面遷移ではなく401を返すよう設定。
 - ローカルNext.jsでは `API_ORIGIN=https://facility-api.oybusin.com` を設定し、rewrites経由で同一オリジンのCookie/CSRF動作を確認済み。フロント公開時はHTTPS・Cookie・CSRF・プロキシヘッダーを再検証する。CORSを無条件許可しない。
-- VPSの `admin`（MaintenanceManager）は2026-12-04に再設定・ロックアウト解除済み。現在のパスワードはローカルの初期値とは異なり、非公開の管理情報で管理する。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。 Identityのロックアウトは5回の失敗で15分間。通常のSeedは無効、実パスワードは設計書やGitに記録しない。
+- VPSデモ環境の見学用アカウントは `admin`／`XAdminAdmin1234!`（MaintenanceManager）。見学者用に公開している値で、ローカルの初期値（`Admin1234!`）とは異なる。2026-12-04に再設定・ロックアウト解除済み。点検担当は `inspector1`～`inspector3`、`inspector9` は無効（ログイン不可）。 Identityのロックアウトは5回の失敗で15分間。通常のSeedは無効。見学用に公開する `admin` のパスワードを除き、実パスワード（点検担当・DBロール等）は設計書やGitに記録しない。
 
 ### 10.3 認可
 
@@ -832,7 +832,7 @@ Nginxは既存のInvoiceコンテナを共用し、Facilityは独立server_name�
 | `DemoSeed__Enabled` | デモデータ投入の可否（本番は`false`） | - |
 | `DemoSeed__ManagerPassword` / `DemoSeed__InspectorPassword` | デモユーザーの初期パスワード（ローカル専用値とは分離。VPS初期Seed時のみ別途設定、通常は設定しない） | ○ |
 
-ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない。
+ASP.NET Core Data Protection Key Ringはコンテナ再作成で消えない永続ボリュームに保管し、権限を限定する。Secretや実パスワードはGitにコミットしない（例外：見学用に公開するVPSデモの `admin` のパスワード。11章認証の記載を参照）。
 
 ### 14.4 バックアップ・復元
 
