@@ -235,11 +235,9 @@ CI（`.github/workflows/ci.yml`）は Pull Request、`main` への push、手動
 
 ## 11. データモデルと状態遷移
 
-ER 図と点検の状態遷移図は別の文書として作成予定です。それまでは次を参照してください。
-
-- テーブル定義と制約：[詳細設計書 4 章](design/FacilityInspection_詳細設計書.md)
-- ER の概要と主要な制約：[基本設計書 7 章](design/FacilityInspection_基本設計書.md)
-- 点検の状態（未実施・実施中・完了・差戻し・承認済み）と操作：[詳細設計書 6 章](design/FacilityInspection_詳細設計書.md)
+- **ER 図**：[ER 図](er-diagram.md)。業務テーブル 11 個と認証テーブル 7 個の関係・列・制約・区分値
+- **状態遷移図**：[状態遷移図](state-diagram.md)。点検（未実施・実施中・完了・差戻し・承認済み）を中心に、予定・点検票・設備・写真の状態と遷移の条件
+- 列ごとの業務上の意味：[詳細設計書 4 章](design/FacilityInspection_詳細設計書.md)
 
 ## 12. 主な設計判断
 
@@ -261,4 +259,6 @@ ER 図と点検の状態遷移図は別の文書として作成予定です。�
 | [基本設計書](design/FacilityInspection_基本設計書.md) | システム構成、画面と導線、業務処理方式、論理データ設計、運用方針 |
 | [詳細設計書](design/FacilityInspection_詳細設計書.md) | テーブル・制約、ユースケース、API、同時実行、写真、認証、試験項目 |
 | [VPS 構築・運用手順](deployment/VPS-setup.md) | VPS の構築、HTTPS、保守接続、一括登録、バックアップ |
+| [ER 図](er-diagram.md) | テーブルの関係・列・制約・区分値 |
+| [状態遷移図](state-diagram.md) | 点検・予定・点検票・設備・写真の状態と遷移の条件 |
 | [画面一覧](screens.md) | 全画面のスクリーンショット |
