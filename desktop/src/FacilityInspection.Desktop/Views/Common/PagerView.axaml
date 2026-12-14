@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Common.PagerView"
+             x:DataType="vmc:PagerViewModel">
+
+  <DockPanel IsVisible="{Binding IsVisible}" LastChildFill="False">
+    <TextBlock DockPanel.Dock="Left" Classes="small muted" VerticalAlignment="Center" Text="{Binding Summary}" />
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+      <Button Content="前へ" Command="{Binding PrevCommand}" />
+      <TextBlock VerticalAlignment="Center" Margin="4,0" Text="{Binding PageText}" />
+      <Button Content="次へ" Command="{Binding NextCommand}" />
+    </StackPanel>
+  </DockPanel>
+</UserControl>

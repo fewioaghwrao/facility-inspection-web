@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.InspectionReviewView"
+             x:DataType="vma:InspectionReviewViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,20,32,32" MaxWidth="1100" Spacing="16">
+      <Button Classes="link" Content="{Binding BackLabel}" Command="{Binding BackCommand}" />
+      <ContentControl Content="{Binding Load}" />
+      <StackPanel Spacing="16" IsVisible="{Binding HasDetail}">
+        <Border Classes="tag">
+          <Grid ColumnDefinitions="10,*">
+            <Border Classes="band" Background="{Binding EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+            <StackPanel Grid.Column="1" Margin="16" Spacing="12">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                  <c:Chip Tone="Danger" Text="{Binding AbnormalText}" IsVisible="{Binding HasAbnormal}" />
+                  <c:StatusBadge Status="{Binding Status}" />
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Classes="code" Text="{Binding EquipmentCode}" />
+                  <TextBlock Classes="h3" Text="{Binding EquipmentName}" />
+                  <TextBlock Classes="small muted" Text="{Binding EquipmentTypeLabel}" />
+                </StackPanel>
+              </DockPanel>
+              <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Row="0" Grid.Column="0" Classes="small muted" Margin="0,0,12,2" Text="予定日" />
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <TextBlock Classes="small" Text="{Binding ScheduledDateText}" />
+                  <TextBlock Classes="small danger" Text="取消済み" IsVisible="{Binding IsScheduleCancelled}" />
+                </StackPanel>
+                <TextBlock Grid.Row="0" Grid.Column="2" Classes="small muted" Margin="16,0,12,2" Text="場所" />
+                <TextBlock Grid.Row="0" Grid.Column="3" Classes="small" Text="{Binding PlaceText}" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Classes="small muted" Margin="0,0,12,2" Text="点検票" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="small" Text="{Binding TemplateText}" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Classes="small muted" Margin="16,0,12,2" Text="担当" />
+                <TextBlock Grid.Row="1" Grid.Column="3" Classes="small" Text="{Binding AssigneeText}" />
+                <TextBlock Grid.Row="2" Grid.Column="0" Classes="small muted" Margin="0,0,12,2" Text="開始" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="small" Text="{Binding StartedText}" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Classes="small muted" Margin="16,0,12,2" Text="完了" />
+                <TextBlock Grid.Row="2" Grid.Column="3" Classes="small" Text="{Binding CompletedText}" />
+                <TextBlock Grid.Row="3" Grid.Column="0" Classes="small muted" Margin="0,0,12,2" Text="確認" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="small" Text="{Binding ReviewedText}" />
+              </Grid>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border Classes="notice" IsVisible="{Binding HasReturnReason}">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="noticeText" Text="{Binding ReturnReasonTitle}" />
+            <TextBlock Classes="wrap" Text="{Binding ReturnReason}" />
+          </StackPanel>
+        </Border>
+
+        <ContentControl Content="{Binding Notice}" />
+
+        <Border Classes="panel" Padding="16" IsVisible="{Binding IsReviewable}">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+              <Button Classes="danger" Content="差し戻す" Command="{Binding ReturnCommand}" />
+              <Button Classes="primary" Content="承認する" Command="{Binding ApproveCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="結果を確認して判断してください。" />
+              <TextBlock Classes="danger" Text="{Binding ReviewWarning}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <TextBlock Classes="h2" Text="点検結果" />
+        <Border Classes="panel" Padding="16,24" IsVisible="{Binding HasNoResults}">
+          <TextBlock Classes="muted" HorizontalAlignment="Center" Text="まだ開始されていないため、結果はありません。" />
+        </Border>
+        <Border Classes="panel" IsVisible="{Binding !HasNoResults}">
+          <ItemsControl ItemsSource="{Binding Results}" />
+        </Border>
+
+        <ContentControl Content="{Binding Trail}" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Member.MemberInspectionsView"
+             x:DataType="vmm:MemberInspectionsViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1100" Spacing="16">
+      <TextBlock Classes="h1" Text="担当点検一覧" />
+      <Border Classes="panel" Padding="16">
+        <Grid ColumnDefinitions="*,16,*,16,*">
+          <c:FormField Grid.Column="0" Label="状態">
+            <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding Status}" />
+          </c:FormField>
+          <c:FormField Grid.Column="2" Label="予定日（から）">
+            <CalendarDatePicker SelectedDate="{Binding From}" />
+          </c:FormField>
+          <c:FormField Grid.Column="4" Label="予定日（まで）">
+            <CalendarDatePicker SelectedDate="{Binding To}" />
+          </c:FormField>
+        </Grid>
+      </Border>
+      <ContentControl Content="{Binding Load}" />
+      <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock Classes="bold" HorizontalAlignment="Center" Text="条件に合う点検はありません" />
+          <TextBlock Classes="small muted" HorizontalAlignment="Center" Text="状態や期間を変えてください。" />
+        </StackPanel>
+      </Border>
+      <Border Classes="panel" IsVisible="{Binding HasRows}">
+        <ItemsControl ItemsSource="{Binding Rows}" />
+      </Border>
+      <ContentControl Content="{Binding Pager}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

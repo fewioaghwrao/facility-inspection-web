@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Dialogs.LogoutDialogView"
+             x:DataType="vm:LogoutDialogViewModel">
+
+  <StackPanel Width="480">
+    <StackPanel Margin="20" Spacing="12">
+      <TextBlock Classes="h2" Text="ログアウトしますか？" />
+      <Border Background="{StaticResource SteelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource SidebarBrush}">
+            <TextBlock Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Initial}" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="bold" Text="{Binding DisplayName}" />
+            <TextBlock Classes="small muted" Text="{Binding Detail}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="notice" IsVisible="{Binding HasUnsaved}">
+        <TextBlock Classes="noticeText wrap" Text="⚠ 保存していない入力があります。ログアウトすると入力内容は失われます。" />
+      </Border>
+      <TextBlock Classes="wrap" IsVisible="{Binding IsSaved}" Text="共有の端末では、使い終わったら必ずログアウトしてください。" />
+    </StackPanel>
+    <Border Classes="dialogFooter">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" />
+        <Button Classes="primary" IsVisible="{Binding IsSaved}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+        <Button Classes="dangerSolid" IsVisible="{Binding HasUnsaved}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

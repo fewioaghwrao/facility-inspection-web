@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.ShellView"
+             x:DataType="vm:ShellViewModel">
+
+  <Grid ColumnDefinitions="240,*">
+    <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" Foreground="White" FontSize="18" FontWeight="Bold" Margin="20,24,20,16" />
+        <Border DockPanel.Dock="Bottom" BorderBrush="#26FFFFFF" BorderThickness="0,1,0,0" Padding="20,16">
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding DisplayName}" Foreground="White" FontWeight="Bold" />
+            <TextBlock Text="{Binding LoginId}" Foreground="#A6FFFFFF" FontSize="13" />
+            <TextBlock Text="{Binding ServerLabel}" Foreground="#73FFFFFF" FontSize="12" TextTrimming="CharacterEllipsis" />
+            <Button Classes="onDark" Margin="0,12,0,0" Content="ログアウト" Command="{Binding LogoutCommand}" />
+          </StackPanel>
+        </Border>
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding NavItems}" Margin="12,4">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NavItemViewModel">
+                <Button Classes="nav" Classes.active="{Binding IsActive}" Margin="0,2"
+                        Content="{Binding Label}" Command="{Binding OpenCommand}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" />
+  </Grid>
+</UserControl>

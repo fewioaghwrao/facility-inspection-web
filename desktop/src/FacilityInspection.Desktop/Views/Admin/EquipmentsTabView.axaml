@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.EquipmentsTabView"
+             x:DataType="vma:EquipmentsTabViewModel">
+
+  <StackPanel Spacing="14">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" VerticalAlignment="Bottom" Classes="primary" Content="設備を追加" Command="{Binding AddCommand}" />
+      <Grid ColumnDefinitions="*,12,*,12,*,12,*,16">
+        <c:FormField Grid.Column="0" Label="工場">
+          <ComboBox ItemsSource="{Binding SiteOptions}" SelectedItem="{Binding Site}" />
+        </c:FormField>
+        <c:FormField Grid.Column="2" Label="設備種別">
+          <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding Type}" />
+        </c:FormField>
+        <c:FormField Grid.Column="4" Label="状態">
+          <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding Status}" />
+        </c:FormField>
+        <c:FormField Grid.Column="6" Label="設備コード・名称">
+          <TextBox Text="{Binding Query}" />
+        </c:FormField>
+      </Grid>
+    </DockPanel>
+    <ContentControl Content="{Binding Notice}" />
+    <ContentControl Content="{Binding Load}" />
+    <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+      <TextBlock Classes="bold" HorizontalAlignment="Center" Text="条件に合う設備はありません" />
+    </Border>
+    <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vma:EquipmentRow">
+          <Border Classes="tag" Margin="0,0,0,8">
+            <Grid ColumnDefinitions="10,*">
+              <Border Classes="band" Background="{Binding EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+              <DockPanel Grid.Column="1" Margin="16,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <c:Chip Tone="{Binding StatusTone}" Text="{Binding StatusText}" />
+                  <Button Content="編集" Command="{Binding EditCommand}" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="bold" Text="{Binding Code}" />
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Classes="small muted" VerticalAlignment="Center" Text="{Binding TypeLabel}" />
+                  </StackPanel>
+                  <TextBlock Classes="small muted wrap" Text="{Binding Sub}" />
+                </StackPanel>
+              </DockPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ContentControl Content="{Binding Pager}" />
+  </StackPanel>
+</UserControl>

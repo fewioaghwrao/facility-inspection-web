@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Member.InspectionEntryView"
+             x:DataType="vmm:InspectionEntryViewModel">
+
+  <DockPanel>
+    <!-- 下部に固定：保存状態・下書き保存・完了 -->
+    <Border DockPanel.Dock="Bottom" Classes="actionBar" IsVisible="{Binding IsEditable}">
+      <DockPanel MaxWidth="1100">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+          <Button Content="{Binding SaveButtonText}" Command="{Binding SaveDraftCommand}" />
+          <Button Classes="primary" Content="完了する" Command="{Binding CompleteCommand}" />
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Classes="small" Classes.bold="{Binding IsDirty}" Text="{Binding SaveStateText}" />
+          <TextBlock Classes="small muted" Text="{Binding MissingText}" IsVisible="{Binding MissingText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Margin="32,20,32,32" MaxWidth="1100" Spacing="16">
+        <Button Classes="link" Content="‹ 点検予定へ戻る" Command="{Binding BackCommand}" />
+        <ContentControl Content="{Binding Load}" />
+        <StackPanel Spacing="16" IsVisible="{Binding HasDetail}">
+          <Border Classes="tag">
+            <Grid ColumnDefinitions="10,*">
+              <Border Classes="band" Background="{Binding EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+              <StackPanel Grid.Column="1" Margin="16" Spacing="12">
+                <DockPanel>
+                  <c:StatusBadge DockPanel.Dock="Right" VerticalAlignment="Top" Status="{Binding Status}" />
+                  <StackPanel>
+                    <TextBlock Classes="code" Text="{Binding EquipmentCode}" />
+                    <TextBlock Classes="h3" Text="{Binding EquipmentName}" />
+                    <TextBlock Classes="small muted" Text="{Binding EquipmentTypeLabel}" />
+                  </StackPanel>
+                </DockPanel>
+                <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
+                  <TextBlock Grid.Row="0" Grid.Column="0" Classes="small muted" Margin="0,0,12,2" Text="予定日" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Classes="small" Text="{Binding ScheduledDateText}" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Classes="small muted" Margin="16,0,12,2" Text="場所" />
+                  <TextBlock Grid.Row="0" Grid.Column="3" Classes="small" Text="{Binding PlaceText}" />
+                  <TextBlock Grid.Row="1" Grid.Column="0" Classes="small muted" Margin="0,0,12,2" Text="点検票" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="small" Text="{Binding TemplateText}" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Classes="small muted" Margin="16,0,12,2" Text="開始" />
+                  <TextBlock Grid.Row="1" Grid.Column="3" Classes="small" Text="{Binding StartedText}" />
+                </Grid>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding CanCancelStart}">
+            <TextBlock Classes="small muted" VerticalAlignment="Center" Text="誤って開始した場合は、何か入力する前なら取り消せます。" />
+            <Button Content="開始を取り消す" Command="{Binding CancelStartCommand}" />
+          </StackPanel>
+
+          <Border Classes="notice" IsVisible="{Binding ShowReturnReason}">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="noticeText" Text="差戻し理由" />
+              <TextBlock Classes="wrap" Text="{Binding ReturnReason}" />
+            </StackPanel>
+          </Border>
+
+          <ContentControl Content="{Binding Notice}" />
+
+          <Border Classes="panel" Padding="16" IsVisible="{Binding ShowStartPanel}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="primary" Content="{Binding StartButtonText}" Command="{Binding StartCommand}" />
+              <TextBlock VerticalAlignment="Center" Text="{Binding StartPanelText}" />
+            </DockPanel>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding Results}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.ScheduleFormDialogView"
+             x:DataType="vma:ScheduleFormDialogViewModel">
+
+  <DockPanel Width="{Binding DialogWidth}">
+    <vd:FormDialogFooter DockPanel.Dock="Bottom" />
+    <ScrollViewer MaxHeight="640">
+      <StackPanel Margin="20" Spacing="14">
+        <vd:FormDialogHeader />
+        <c:FormField Label="予定日" IsRequired="True" Hint="当日以降の日付を選べます。" Error="{Binding ScheduledDateError}">
+          <CalendarDatePicker SelectedDate="{Binding Date}" DisplayDateStart="{Binding MinDate}" />
+        </c:FormField>
+        <c:FormField Label="設備" IsRequired="True" Hint="稼働中の設備だけを表示しています。" Error="{Binding EquipmentIdError}">
+          <ComboBox ItemsSource="{Binding EquipmentOptions}" SelectedItem="{Binding Equipment}" />
+        </c:FormField>
+        <c:FormField Label="点検票" IsRequired="True" Hint="{Binding TemplateHint}" Error="{Binding InspectionTemplateIdError}">
+          <ComboBox ItemsSource="{Binding TemplateOptions}" SelectedItem="{Binding Template}" IsEnabled="{Binding HasEquipment}" />
+        </c:FormField>
+        <TextBlock Classes="small danger wrap" IsVisible="{Binding NoMatchingTemplate}"
+                   Text="この設備種別の有効な点検票がありません。「点検票」で公開・有効化してください。" />
+        <c:FormField Label="担当者" IsRequired="True" Error="{Binding AssignedOperatorIdError}">
+          <ComboBox ItemsSource="{Binding InspectorOptions}" SelectedItem="{Binding Inspector}" />
+        </c:FormField>
+        <c:FormField Label="備考" Error="{Binding NotesError}">
+          <TextBox Classes="multiline" MaxLength="500" Text="{Binding Notes}" />
+        </c:FormField>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

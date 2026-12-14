@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.TemplatesView"
+             x:DataType="vma:TemplatesViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1100" Spacing="16">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="primary" Content="点検票を作成" Command="{Binding CreateCommand}" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="h1" Text="点検票" />
+          <TextBlock Classes="muted wrap" Text="点検項目と判定基準を版で管理します。公開した版は変更できないため、変更するときは新しい版を作ります。" />
+        </StackPanel>
+      </DockPanel>
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <c:FormField Width="220" Label="設備種別">
+          <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding Type}" />
+        </c:FormField>
+        <c:FormField Width="260" Label="コード・名称">
+          <TextBox Text="{Binding Query}" />
+        </c:FormField>
+        <CheckBox VerticalAlignment="Bottom" Content="各点検票の最新版だけ表示" IsChecked="{Binding LatestOnly}" />
+      </StackPanel>
+      <ContentControl Content="{Binding Load}" />
+      <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock Classes="bold" HorizontalAlignment="Center" Text="点検票がありません" />
+          <TextBlock Classes="small muted" HorizontalAlignment="Center" Text="「点検票を作成」から登録できます。" />
+        </StackPanel>
+      </Border>
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vma:TemplateRowSummary">
+            <Button Classes="card" Margin="0,0,0,8" Command="{Binding OpenCommand}">
+              <Border Classes="tag">
+                <Grid ColumnDefinitions="10,*">
+                  <Border Classes="band" Background="{Binding EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+                  <DockPanel Grid.Column="1" Margin="16,12">
+                    <c:Chip DockPanel.Dock="Right" VerticalAlignment="Center" Tone="{Binding StateTone}" Text="{Binding StateText}" />
+                    <StackPanel Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="bold" Text="{Binding Name}" />
+                        <TextBlock Text="{Binding VersionText}" />
+                      </StackPanel>
+                      <TextBlock Classes="small muted wrap" Text="{Binding Sub}" />
+                    </StackPanel>
+                  </DockPanel>
+                </Grid>
+              </Border>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ContentControl Content="{Binding Pager}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.CreateTemplateDialogView"
+             x:DataType="vma:CreateTemplateDialogViewModel">
+
+  <DockPanel Width="{Binding DialogWidth}">
+    <vd:FormDialogFooter DockPanel.Dock="Bottom" />
+    <ScrollViewer MaxHeight="640">
+      <StackPanel Margin="20" Spacing="14">
+        <vd:FormDialogHeader />
+        <TextBlock Classes="small muted wrap" Text="第1版の下書きを作ります。項目は次の画面で入力し、公開すると予定に使えるようになります。" />
+        <c:FormField Label="点検票コード" IsRequired="True" Hint="例：AIR-COMPRESSOR-WEEKLY（50文字まで、大文字で保存。版が変わっても同じコード）" Error="{Binding TemplateCodeError}">
+          <TextBox MaxLength="50" Text="{Binding Code}" />
+        </c:FormField>
+        <c:FormField Label="点検票名" IsRequired="True" Error="{Binding NameError}">
+          <TextBox MaxLength="100" Text="{Binding Name}" />
+        </c:FormField>
+        <c:FormField Label="設備種別" IsRequired="True" Hint="この種別の設備の予定にだけ使えます。" Error="{Binding EquipmentTypeError}">
+          <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding Type}" />
+        </c:FormField>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.AbnormalListView"
+             x:DataType="vma:AbnormalListViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1100" Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h1" Text="異常" />
+        <TextBlock Classes="muted wrap" Text="完了以降の点検で異常と判定された項目です（実施中の下書きは含みません）。" />
+      </StackPanel>
+      <Border Classes="panel" Padding="16">
+        <StackPanel Orientation="Horizontal">
+          <c:FormField Width="230" Margin="0,0,16,0" Label="工場">
+            <ComboBox ItemsSource="{Binding Filter.Sites}" SelectedItem="{Binding Filter.Site}" />
+          </c:FormField>
+          <c:FormField Width="200" Margin="0,0,16,0" Label="予定日（から）">
+            <CalendarDatePicker SelectedDate="{Binding Filter.From}" />
+          </c:FormField>
+          <c:FormField Width="200" Label="予定日（まで）">
+            <CalendarDatePicker SelectedDate="{Binding Filter.To}" />
+          </c:FormField>
+        </StackPanel>
+      </Border>
+      <ContentControl Content="{Binding Load}" />
+      <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+        <TextBlock Classes="bold" HorizontalAlignment="Center" Text="条件に合う異常はありません" />
+      </Border>
+      <Border Classes="panel" IsVisible="{Binding HasRows}">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vma:AbnormalRowViewModel">
+              <Border Classes="row">
+                <Button Classes="row" Command="{Binding OpenCommand}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock Classes="danger" Margin="0,0,10,0" Text="▲" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <WrapPanel>
+                        <TextBlock Margin="0,0,14,0" Text="{Binding Equipment}" />
+                        <TextBlock Classes="bold" Margin="0,0,14,0" Text="{Binding ItemName}" />
+                        <TextBlock Classes="danger" Text="{Binding ValueText}" />
+                      </WrapPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="small muted" VerticalAlignment="Center" Text="{Binding Sub}" />
+                        <c:StatusBadge Status="{Binding Status}" />
+                      </StackPanel>
+                      <TextBlock Classes="small wrap" Text="{Binding Comment}" IsVisible="{Binding HasComment}" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <ContentControl Content="{Binding Pager}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

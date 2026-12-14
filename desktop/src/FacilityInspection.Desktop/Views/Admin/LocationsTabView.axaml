@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.LocationsTabView"
+             x:DataType="vma:LocationsTabViewModel">
+
+  <StackPanel Spacing="14">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" VerticalAlignment="Bottom" Classes="primary" Content="設置場所を追加" Command="{Binding AddCommand}" />
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <c:FormField Width="220" Label="工場">
+          <ComboBox ItemsSource="{Binding SiteOptions}" SelectedItem="{Binding Site}" />
+        </c:FormField>
+        <c:FormField Width="220" Label="コード・名称">
+          <TextBox Text="{Binding Query}" />
+        </c:FormField>
+        <CheckBox VerticalAlignment="Bottom" Content="無効も表示" IsChecked="{Binding IncludeInactive}" />
+      </StackPanel>
+    </DockPanel>
+    <ContentControl Content="{Binding Notice}" />
+    <ContentControl Content="{Binding Load}" />
+    <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+      <TextBlock Classes="bold" HorizontalAlignment="Center" Text="設置場所が登録されていません" />
+    </Border>
+    <Border Classes="panel" IsVisible="{Binding HasRows}">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vma:LocationRow">
+            <Border Classes="row" Padding="16,12">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <c:Chip Tone="{Binding ActiveTone}" Text="{Binding ActiveText}" />
+                  <Button Content="編集" Command="{Binding EditCommand}" />
+                  <Button Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="bold" Text="{Binding Code}" />
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Classes="small muted" VerticalAlignment="Center" Text="{Binding Floor}" IsVisible="{Binding HasFloor}" />
+                  </StackPanel>
+                  <TextBlock Classes="small muted wrap" Text="{Binding Sub}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+    <ContentControl Content="{Binding Pager}" />
+  </StackPanel>
+</UserControl>

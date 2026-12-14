@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.OperatorsView"
+             x:DataType="vma:OperatorsViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1100" Spacing="16">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="primary" Content="担当者を追加" Command="{Binding CreateCommand}" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="h1" Text="担当者" />
+          <TextBlock Classes="muted wrap" Text="ログインできる担当者を管理します。削除はせず、不要になったら無効にします。" />
+        </StackPanel>
+      </DockPanel>
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <c:FormField Width="200" Label="ロール">
+          <ComboBox ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding Role}" />
+        </c:FormField>
+        <c:FormField Width="260" Label="ログインID・表示名">
+          <TextBox Text="{Binding Query}" />
+        </c:FormField>
+        <CheckBox VerticalAlignment="Bottom" Content="無効も表示" IsChecked="{Binding IncludeInactive}" />
+      </StackPanel>
+      <ContentControl Content="{Binding Notice}" />
+      <ContentControl Content="{Binding Load}" />
+      <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+        <TextBlock Classes="bold" HorizontalAlignment="Center" Text="条件に合う担当者はいません" />
+      </Border>
+      <Border Classes="panel" IsVisible="{Binding HasRows}">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vma:OperatorRow">
+              <Border Classes="row" Padding="16,12">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <c:Chip Tone="{Binding ActiveTone}" Text="{Binding ActiveText}" />
+                    <Button Content="編集" Command="{Binding EditCommand}" />
+                    <Button Content="パスワード再設定" Command="{Binding PasswordCommand}" />
+                    <Button Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" />
+                  </StackPanel>
+                  <StackPanel Spacing="2" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Classes="bold" Text="{Binding DisplayName}" />
+                      <TextBlock Classes="muted" Text="{Binding LoginId}" />
+                      <TextBlock Classes="small muted" VerticalAlignment="Center" Text="（自分）" IsVisible="{Binding IsSelf}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Classes="small muted" Text="{Binding Sub}" />
+                      <TextBlock Classes="small danger" Text="ロック中（パスワード再設定で解除）" IsVisible="{Binding IsLockedOut}" />
+                    </StackPanel>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <ContentControl Content="{Binding Pager}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

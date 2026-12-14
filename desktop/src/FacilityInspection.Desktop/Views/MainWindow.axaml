@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+        x:Class="FacilityInspection.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Icon="/Assets/icon.png"
+        Width="1280" Height="840"
+        MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen">
+  <Panel>
+    <!-- ログイン画面またはシェル -->
+    <ContentControl Content="{Binding Content}" />
+
+    <!-- ダイアログ（画面の上に重ねる。背景を押しても閉じない） -->
+    <Panel IsVisible="{Binding HasDialog}">
+      <Border Background="#801d2935" />
+      <Border Classes="dialog"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              Margin="32"
+              MaxWidth="980">
+        <ContentControl Content="{Binding Dialog}" />
+      </Border>
+    </Panel>
+  </Panel>
+</Window>

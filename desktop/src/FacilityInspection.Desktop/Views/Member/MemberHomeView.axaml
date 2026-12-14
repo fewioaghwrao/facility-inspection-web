@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Member.MemberHomeView"
+             x:DataType="vmm:MemberHomeViewModel">
+
+  <ScrollViewer>
+    <Grid Margin="32,28" MaxWidth="1240" ColumnDefinitions="370,28,*">
+      <ContentControl Grid.Column="0" VerticalAlignment="Top" Content="{Binding Calendar}" />
+      <StackPanel Grid.Column="2" Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="h1" Text="{Binding DayTitle}" />
+          <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" Text="{Binding CountText}" />
+        </StackPanel>
+        <ContentControl Content="{Binding DayLoad}" />
+        <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+          <StackPanel Spacing="4" HorizontalAlignment="Center">
+            <TextBlock Classes="bold" HorizontalAlignment="Center" Text="{Binding EmptyTitle}" />
+            <TextBlock Classes="small muted" HorizontalAlignment="Center" Text="カレンダーで別の日を選んでください。" />
+          </StackPanel>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Cards}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vmm:ScheduleCardViewModel">
+              <Border Classes="tag" Margin="0,0,12,12">
+                <Grid ColumnDefinitions="10,*">
+                  <Border Classes="band" Background="{Binding Schedule.EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+                  <StackPanel Grid.Column="1" Margin="16" Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel>
+                <TextBlock Classes="code" Text="{Binding Schedule.EquipmentCode}" />
+                <TextBlock Classes="bold" Text="{Binding Schedule.EquipmentName}" />
+                <TextBlock Classes="small muted" Text="{Binding Schedule.EquipmentType, Converter={x:Static c:Converters.EquipmentTypeLabel}}" />
+              </StackPanel>
+              <!-- 点検札の吊り下げ穴 -->
+              <Ellipse Grid.Column="1" Width="12" Height="12" VerticalAlignment="Top" Stroke="{StaticResource LineStrongBrush}" StrokeThickness="2" Fill="{StaticResource SteelBrush}" />
+            </Grid>
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+                      <TextBlock Grid.Row="0" Classes="small muted" Margin="0,0,12,2" Text="場所" />
+                      <TextBlock Grid.Row="0" Grid.Column="1" Classes="small wrap" Text="{Binding Place}" />
+                      <TextBlock Grid.Row="1" Classes="small muted" Margin="0,0,12,2" Text="点検票" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Classes="small wrap" Text="{Binding TemplateText}" />
+                      <TextBlock Grid.Row="2" Classes="small muted" Margin="0,0,12,2" Text="備考" IsVisible="{Binding HasNotes}" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" Classes="small wrap" Text="{Binding Schedule.Notes}" IsVisible="{Binding HasNotes}" />
+                    </Grid>
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Classes.primary="{Binding IsPrimary}" Content="{Binding ButtonText}" Command="{Binding OpenCommand}" />
+                      <c:StatusBadge Status="{Binding Schedule.InspectionStatus}" />
+                    </DockPanel>
+                    <TextBlock Classes="small danger wrap" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

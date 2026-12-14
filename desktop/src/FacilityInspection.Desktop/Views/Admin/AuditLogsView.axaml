@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.AuditLogsView"
+             x:DataType="vma:AuditLogsViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1100" Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h1" Text="操作履歴" />
+        <TextBlock Classes="muted wrap" Text="誰が・いつ・何をしたかの記録です。記録は変更・削除できません。" />
+      </StackPanel>
+      <Border Classes="panel" Padding="16">
+        <Grid ColumnDefinitions="*,16,*,16,*" RowDefinitions="Auto,14,Auto">
+          <c:FormField Grid.Row="0" Grid.Column="0" Label="日付（から）">
+            <CalendarDatePicker SelectedDate="{Binding From}" />
+          </c:FormField>
+          <c:FormField Grid.Row="0" Grid.Column="2" Label="日付（まで）">
+            <CalendarDatePicker SelectedDate="{Binding To}" />
+          </c:FormField>
+          <c:FormField Grid.Row="0" Grid.Column="4" Label="操作者">
+            <ComboBox ItemsSource="{Binding OperatorOptions}" SelectedItem="{Binding Operator}" />
+          </c:FormField>
+          <c:FormField Grid.Row="2" Grid.Column="0" Label="操作">
+            <ComboBox ItemsSource="{Binding ActionOptions}" SelectedItem="{Binding Action}" />
+          </c:FormField>
+          <c:FormField Grid.Row="2" Grid.Column="2" Label="対象">
+            <ComboBox ItemsSource="{Binding EntityOptions}" SelectedItem="{Binding Entity}" />
+          </c:FormField>
+          <c:FormField Grid.Row="2" Grid.Column="4" Label="結果">
+            <ComboBox ItemsSource="{Binding ResultOptions}" SelectedItem="{Binding Result}" />
+          </c:FormField>
+        </Grid>
+      </Border>
+      <ContentControl Content="{Binding Load}" />
+      <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+        <TextBlock Classes="bold" HorizontalAlignment="Center" Text="条件に合う記録はありません" />
+      </Border>
+      <Border Classes="panel" IsVisible="{Binding HasRows}">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vma:AuditLogRow">
+              <Border Classes="row" Padding="16,10">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="120,*,Auto">
+                    <TextBlock Classes="small muted" VerticalAlignment="Center" Text="{Binding When}" />
+                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="bold" Text="{Binding Action}" />
+                        <TextBlock Text="{Binding Entity}" />
+                        <TextBlock Classes="muted" Text="{Binding Operator}" />
+                      </StackPanel>
+                      <TextBlock Classes="small wrap" Text="{Binding Reason}" IsVisible="{Binding HasReason}" />
+                    </StackPanel>
+                    <c:Chip Grid.Column="2" Tone="{Binding ResultTone}" Text="{Binding ResultText}" />
+                  </Grid>
+                  <Expander Header="変更内容を見る" IsVisible="{Binding HasDetail}" Margin="120,0,0,0" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,12,*">
+                        <StackPanel Spacing="4">
+                          <TextBlock Classes="tiny bold muted" Text="変更前" />
+                          <Border Classes="json">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                              <SelectableTextBlock FontFamily="Consolas, Menlo, Noto Sans Mono, monospace" FontSize="12" Text="{Binding Before}" />
+                            </ScrollViewer>
+                          </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                          <TextBlock Classes="tiny bold muted" Text="変更後" />
+                          <Border Classes="json">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                              <SelectableTextBlock FontFamily="Consolas, Menlo, Noto Sans Mono, monospace" FontSize="12" Text="{Binding After}" />
+                            </ScrollViewer>
+                          </Border>
+                        </StackPanel>
+                      </Grid>
+                      <SelectableTextBlock FontSize="12" Foreground="{StaticResource InkMutedBrush}" Text="{Binding Ids}" />
+                    </StackPanel>
+                  </Expander>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <ContentControl Content="{Binding Pager}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,174 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.TemplateEditorView"
+             x:DataType="vma:TemplateEditorViewModel">
+
+  <DockPanel>
+    <!-- 下書きのときだけ：保存・公開・削除 -->
+    <Border DockPanel.Dock="Bottom" Classes="actionBar" IsVisible="{Binding IsDraft}">
+      <DockPanel MaxWidth="1100">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+          <Button Classes="danger" Content="下書きを削除" Command="{Binding DeleteCommand}" />
+          <Button Content="下書き保存" Command="{Binding SaveCommand}" />
+          <Button Classes="primary" Content="公開する" Command="{Binding PublishCommand}" ToolTip.Tip="{Binding PublishHint}" />
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Classes="small" Classes.bold="{Binding IsDirty}" Text="{Binding SaveStateText}" />
+          <TextBlock Classes="small muted" Text="{Binding PublishHint}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Margin="32,20,32,32" MaxWidth="1100" Spacing="16">
+        <Button Classes="link" Content="‹ 点検票一覧へ戻る" Command="{Binding BackCommand}" />
+        <ContentControl Content="{Binding Load}" />
+        <StackPanel Spacing="16" IsVisible="{Binding HasTemplate}">
+          <Border Classes="tag">
+            <Grid ColumnDefinitions="10,*">
+              <Border Classes="band" Background="{Binding EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+              <DockPanel Grid.Column="1" Margin="16">
+                <c:Chip DockPanel.Dock="Right" VerticalAlignment="Top" Tone="{Binding StateTone}" Text="{Binding StateText}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="h2" Text="{Binding Heading}" />
+                  <TextBlock Classes="small muted" Text="{Binding Sub}" />
+                </StackPanel>
+              </DockPanel>
+            </Grid>
+          </Border>
+
+          <ContentControl Content="{Binding Notice}" />
+
+          <!-- 下書き：名称と項目を編集する -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsDraft}">
+            <Border Classes="panel" Padding="16">
+              <c:FormField Label="点検票名">
+                <TextBox MaxLength="100" Text="{Binding Name}" />
+              </c:FormField>
+            </Border>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="項目を追加" Command="{Binding AddRowCommand}" />
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="h2" Text="点検項目" />
+                <TextBlock Classes="muted" VerticalAlignment="Bottom" Text="{Binding RowsCountText}" />
+              </StackPanel>
+            </DockPanel>
+            <Border Classes="panel" Padding="16,24" IsVisible="{Binding HasNoRows}">
+              <TextBlock Classes="muted" HorizontalAlignment="Center" Text="項目がありません。「項目を追加」から入力してください。" />
+            </Border>
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vma:TemplateRowEditor">
+                  <Border Classes="panel" Classes.invalid="{Binding HasError}" Padding="12" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="36,*">
+                      <TextBlock Classes="bold muted" HorizontalAlignment="Center" Margin="0,10,0,0" Text="{Binding NumberText}" />
+                      <StackPanel Grid.Column="1" Spacing="10">
+                        <Grid ColumnDefinitions="*,12,190">
+                          <TextBox MaxLength="150" Watermark="項目名（例：吐出圧力）" Classes.invalid="{Binding HasError}" Text="{Binding ItemName}" />
+                          <ComboBox Grid.Column="2" ItemsSource="{Binding InputTypeOptions}" SelectedItem="{Binding InputType}" />
+                        </Grid>
+                        <StackPanel Spacing="4" IsVisible="{Binding IsNumeric}">
+                          <Grid ColumnDefinitions="*,12,*,12,*">
+                            <c:FormField Grid.Column="0" Label="下限">
+                              <TextBox Text="{Binding Min}" />
+                            </c:FormField>
+                            <c:FormField Grid.Column="2" Label="上限">
+                              <TextBox Text="{Binding Max}" />
+                            </c:FormField>
+                            <c:FormField Grid.Column="4" Label="単位">
+                              <TextBox MaxLength="20" Text="{Binding Unit}" />
+                            </c:FormField>
+                          </Grid>
+                          <TextBlock Classes="tiny muted wrap" Text="基準外の値は異常と判定されます。境界の値は正常です。片方だけの指定もできます。" />
+                        </StackPanel>
+                        <DockPanel>
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                            <Button Classes="quiet" Content="↑" ToolTip.Tip="上へ" Command="{Binding UpCommand}" />
+                            <Button Classes="quiet" Content="↓" ToolTip.Tip="下へ" Command="{Binding DownCommand}" />
+                            <Button Classes="quietDanger" Content="削除" Command="{Binding RemoveCommand}" />
+                          </StackPanel>
+                          <StackPanel Orientation="Horizontal" Spacing="20">
+                            <CheckBox Content="必須" IsChecked="{Binding IsRequired}" />
+                            <CheckBox Content="有効" IsChecked="{Binding IsActive}" />
+                          </StackPanel>
+                        </DockPanel>
+                        <TextBlock Classes="small danger wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- 公開済み：閲覧・新しい版の作成・使用の切替 -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsPublished}">
+            <Border Classes="panel" Padding="16">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+                  <Button Content="使用をやめる" IsVisible="{Binding IsActiveVersion}" Command="{Binding DeactivateCommand}" />
+                  <Button Content="この版を使用中にする" IsVisible="{Binding IsInactiveVersion}" Command="{Binding ActivateCommand}" />
+                  <Button Classes="primary" Content="新しい版を作成" Command="{Binding NextVersionCommand}" />
+                </StackPanel>
+                <TextBlock Classes="small wrap" VerticalAlignment="Center" Margin="0,0,16,0"
+                           Text="公開済みの版は変更できません。項目や基準を変えるときは新しい版を作り、公開して使用中にします。" />
+              </DockPanel>
+            </Border>
+            <Border Classes="panel">
+              <ItemsControl ItemsSource="{Binding PublishedItems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vma:PublishedItemRow">
+                    <Border Classes="row" Padding="16,10" Opacity="{Binding RowOpacity}">
+                      <Grid ColumnDefinitions="36,*,Auto">
+                        <TextBlock Classes="muted" Text="{Binding NumberText}" />
+                        <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,12,0">
+                          <TextBlock Classes="bold" Text="{Binding ItemName}" />
+                          <TextBlock Classes="small muted wrap" Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Classes="small" Text="{Binding Spec}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </StackPanel>
+
+          <Border Classes="panel">
+            <StackPanel>
+              <Border Classes="panelHeader">
+                <TextBlock Classes="h3" Text="この点検票の版" />
+              </Border>
+              <ItemsControl ItemsSource="{Binding Versions}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vma:TemplateVersionRow">
+                    <Border Classes="row">
+                      <Button Classes="row" Padding="16,8" Command="{Binding OpenCommand}">
+                        <DockPanel>
+                          <c:Chip DockPanel.Dock="Right" Tone="{Binding StateTone}" Text="{Binding StateText}" />
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Classes.bold="{Binding IsCurrent}" Text="{Binding VersionText}" />
+                            <TextBlock Classes="small muted" VerticalAlignment="Center" Text="{Binding ItemsText}" />
+                            <TextBlock Classes="small muted" VerticalAlignment="Center" Text="（表示中）" IsVisible="{Binding IsCurrent}" />
+                          </StackPanel>
+                        </DockPanel>
+                      </Button>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>
