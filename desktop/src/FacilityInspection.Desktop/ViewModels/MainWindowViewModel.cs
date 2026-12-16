@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using FacilityInspection.Client.Api;
 using FacilityInspection.Desktop.Infrastructure;
 using FacilityInspection.Desktop.ViewModels.Dialogs;
@@ -6,7 +5,7 @@ using FacilityInspection.Desktop.ViewModels.Dialogs;
 namespace FacilityInspection.Desktop.ViewModels;
 
 /// <summary>ウィンドウ全体：ログイン画面かシェルのどちらかを出し、その上にダイアログを重ねる。</summary>
-public sealed class MainWindowViewModel : ObservableObject
+public sealed class MainWindowViewModel : ObservableObject, IDialogHost
 {
     private readonly Stack<DialogViewModel> _dialogs = new();
     private ObservableObject _content;
@@ -14,16 +13,28 @@ public sealed class MainWindowViewModel : ObservableObject
     private Session? _session;
     private bool _expiring;
 
-    public MainWindowViewModel(AppSettings settings, PlatformDialogs platform)
+    private readonly Func<Uri, ApiClient> _apiFactory;
+
+    public MainWindowViewModel(AppSettings settings, IFileDialogs files, IImageDecoder? images = null, Func<Uri, ApiClient>? apiFactory = null)
     {
         Settings = settings;
-        Platform = platform;
+        Files = files;
+        Images = images ?? new AvaloniaImageDecoder();
+        _apiFactory = apiFactory ?? (uri => new ApiClient(uri));
         _content = new LoginViewModel(this, settings);
     }
 
     public AppSettings Settings { get; }
 
-    public PlatformDialogs Platform { get; }
+    public IFileDialogs Files { get; }
+
+    public IImageDecoder Images { get; }
+
+    /// <summary>API クライアントを作る（テストでは偽の HTTP を使う）。</summary>
+    public ApiClient CreateApi(Uri baseAddress) => _apiFactory(baseAddress);
+
+    /// <summary>テスト用：業務日の今日を固定する。</summary>
+    public Func<DateOnly>? Today { get; init; }
 
     /// <summary>LoginViewModel または ShellViewModel。</summary>
     public ObservableObject Content
@@ -65,8 +76,8 @@ public sealed class MainWindowViewModel : ObservableObject
         _api = api;
         _expiring = false;
         api.SessionExpired += OnSessionExpired;
-        _session = new Session(this, api, me, Platform);
-        var shell = new ShellViewModel(this, _session);
+        _session = new Session(this, api, me, Files, Images, Today);
+        var shell = new ShellViewModel(_session, LogoutAsync);
         Content = shell;
         OnPropertiesChanged(nameof(IsSignedIn), nameof(WindowTitle));
         await shell.StartAsync();
@@ -111,7 +122,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void OnSessionExpired(object? sender, EventArgs e)
     {
-        Dispatcher.UIThread.Post(() =>
+        Ui.Thread.Post(() =>
         {
             if (_expiring || !ReferenceEquals(sender, _api) || _session is null)
             {

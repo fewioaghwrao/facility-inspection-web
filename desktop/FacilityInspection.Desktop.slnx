@@ -5,5 +5,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FacilityInspection.Client.Tests/FacilityInspection.Client.Tests.csproj" />
+    <Project Path="tests/FacilityInspection.Desktop.Tests/FacilityInspection.Desktop.Tests.csproj" />
   </Folder>
 </Solution>

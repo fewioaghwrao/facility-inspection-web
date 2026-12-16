@@ -42,7 +42,6 @@
           </Border>
           <Button Classes="primary" HorizontalAlignment="Stretch" MinHeight="46" IsDefault="True"
                   Content="{Binding SubmitText}" Command="{Binding LoginCommand}" />
-          <TextBlock Classes="small muted" HorizontalAlignment="Center" Text="{Binding ServerSummary}" ToolTip.Tip="{Binding ServerUrl}" />
         </StackPanel>
       </ScrollViewer>
     </Border>

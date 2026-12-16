@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using FacilityInspection.Client.Api;
 using FacilityInspection.Client.Domain;
 using FacilityInspection.Desktop.Controls;
@@ -10,7 +9,7 @@ namespace FacilityInspection.Desktop.ViewModels.Admin;
 /// <summary>管理者ダッシュボード（ADM-201 / WEB-ADM-001）。1分ごとに更新する。</summary>
 public sealed class DashboardViewModel : PageViewModel
 {
-    private readonly DispatcherTimer _timer;
+    private readonly IUiTimer _timer;
     private DateOnly _date;
     private Dashboard? _data;
 
@@ -23,7 +22,7 @@ public sealed class DashboardViewModel : PageViewModel
         PrevDayCommand = new AsyncCommand(() => SetDateAsync(_date.AddDays(-1)));
         NextDayCommand = new AsyncCommand(() => SetDateAsync(_date.AddDays(1)));
         TodayCommand = new AsyncCommand(() => SetDateAsync(Today));
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        _timer = Ui.CreateTimer(TimeSpan.FromSeconds(60));
         _timer.Tick += (_, _) => _ = ReloadAsync();
     }
 

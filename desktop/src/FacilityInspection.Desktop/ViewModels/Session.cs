@@ -11,35 +11,42 @@ namespace FacilityInspection.Desktop.ViewModels;
 /// </summary>
 public sealed class Session
 {
-    private readonly MainWindowViewModel _main;
+    private readonly IDialogHost _dialogs;
     private readonly Dictionary<string, (DateTime At, object Value)> _options = [];
     private readonly PhotoCache _photos = new(capacity: 80);
 
-    public Session(MainWindowViewModel main, ApiClient api, Me me, PlatformDialogs platform)
+    public Session(IDialogHost dialogs, ApiClient api, Me me, IFileDialogs files, IImageDecoder images, Func<DateOnly>? today = null)
     {
-        _main = main;
+        _dialogs = dialogs;
         Api = api;
         Me = me;
-        Platform = platform;
+        Files = files;
+        Images = images;
+        _today = today ?? (() => Format.TodayInBusinessZone());
     }
+
+    private readonly Func<DateOnly> _today;
 
     public ApiClient Api { get; }
 
     public Me Me { get; }
 
-    public PlatformDialogs Platform { get; }
+    public IFileDialogs Files { get; }
 
-    public ShellViewModel? Shell { get; set; }
+    public IImageDecoder Images { get; }
 
-    /// <summary>業務日の今日（Asia/Tokyo）。</summary>
-    public DateOnly Today => Format.TodayInBusinessZone();
+    /// <summary>画面遷移の担当（シェル）。</summary>
+    public INavigator? Navigator { get; set; }
 
-    public Task<bool> ShowAsync(DialogViewModel dialog) => _main.ShowDialogAsync(dialog);
+    /// <summary>業務日の今日（Asia/Tokyo）。テストでは固定する。</summary>
+    public DateOnly Today => _today();
+
+    public Task<bool> ShowAsync(DialogViewModel dialog) => _dialogs.ShowDialogAsync(dialog);
 
     public Task<bool> ConfirmAsync(string title, string message, string confirmLabel, string cancelLabel = "やめる", bool danger = false, string? subject = null, string? warning = null, string? note = null)
         => ShowAsync(new ConfirmDialogViewModel(title, message, confirmLabel, cancelLabel, danger) { Subject = subject, Warning = warning, Note = note });
 
-    public Task<bool> NavigateAsync(PageViewModel page) => Shell?.NavigateAsync(page) ?? Task.FromResult(false);
+    public Task<bool> NavigateAsync(PageViewModel page) => Navigator?.NavigateAsync(page) ?? Task.FromResult(false);
 
     /// <summary>写真の本体を取得する（取得済みならキャッシュから）。</summary>
     public async Task<byte[]> GetPhotoAsync(InspectionPhoto photo, CancellationToken ct = default)

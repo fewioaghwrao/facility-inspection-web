@@ -70,11 +70,7 @@ public sealed class PhotoThumbViewModel : ObservableObject
         try
         {
             var bytes = await _session.GetPhotoAsync(Photo);
-            Thumbnail = await Task.Run(() =>
-            {
-                using var stream = new MemoryStream(bytes);
-                return Bitmap.DecodeToWidth(stream, 240);
-            });
+            Thumbnail = await _session.Images.DecodeThumbnailAsync(bytes, 240);
         }
         catch (Exception e)
         {
@@ -91,12 +87,14 @@ public sealed class PhotoThumbViewModel : ObservableObject
         try
         {
             var bytes = await _session.GetPhotoAsync(Photo);
-            var image = await Task.Run(() =>
+            var image = await _session.Images.DecodeAsync(bytes);
+            if (image is null)
             {
-                using var stream = new MemoryStream(bytes);
-                return new Bitmap(stream);
-            });
-            await _session.ShowAsync(new PhotoViewerDialogViewModel(_session.Platform, Photo, _itemName, bytes, image));
+                Error = "表示できません";
+                return;
+            }
+
+            await _session.ShowAsync(new PhotoViewerDialogViewModel(_session.Files, Photo, _itemName, bytes, image));
         }
         catch (Exception e)
         {

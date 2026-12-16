@@ -14,16 +14,19 @@ public sealed class AppSettings
     public const string DefaultServerUrl = "https://facility-api.oybusin.com/";
 
     /// <summary>appsettings.json の "Api:BaseUrl"。</summary>
-    public string ServerUrl { get; private init; } = DefaultServerUrl;
+    public string ServerUrl { get; init; } = DefaultServerUrl;
 
     /// <summary>appsettings.json が読めなかったときの理由（ログイン画面に出す）。</summary>
-    public string? ConfigError { get; private init; }
+    public string? ConfigError { get; init; }
 
     public string? LastLoginId { get; set; }
 
     private static string ConfigPath => Path.Combine(AppContext.BaseDirectory, "appsettings.json");
 
-    private static string UserFilePath
+    /// <summary>利用者ごとの設定ファイル（テストでは一時フォルダにする）。</summary>
+    public string UserFilePath { get; init; } = DefaultUserFilePath;
+
+    private static string DefaultUserFilePath
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FacilityInspection", "settings.json");
 
     public static AppSettings Load()
@@ -69,7 +72,7 @@ public sealed class AppSettings
     {
         try
         {
-            return File.Exists(UserFilePath) ? JsonNode.Parse(File.ReadAllText(UserFilePath))?["LastLoginId"]?.GetValue<string>() : null;
+            return File.Exists(DefaultUserFilePath) ? JsonNode.Parse(File.ReadAllText(DefaultUserFilePath))?["LastLoginId"]?.GetValue<string>() : null;
         }
         catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException)
         {

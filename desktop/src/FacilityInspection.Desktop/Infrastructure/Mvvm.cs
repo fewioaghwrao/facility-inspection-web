@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
-using Avalonia.Threading;
 
 namespace FacilityInspection.Desktop.Infrastructure;
 
@@ -106,13 +105,13 @@ public sealed class AsyncCommand(Func<Task> execute, Func<bool>? canExecute = nu
 
     public void NotifyCanExecuteChanged()
     {
-        if (Dispatcher.UIThread.CheckAccess())
+        if (Ui.Thread.CheckAccess())
         {
             CanExecuteChanged?.Invoke(this, EventArgs.Empty);
         }
         else
         {
-            Dispatcher.UIThread.Post(() => CanExecuteChanged?.Invoke(this, EventArgs.Empty));
+            Ui.Thread.Post(() => CanExecuteChanged?.Invoke(this, EventArgs.Empty));
         }
     }
 }
@@ -120,18 +119,19 @@ public sealed class AsyncCommand(Func<Task> execute, Func<bool>? canExecute = nu
 /// <summary>入力が止まってから実行する（検索欄の打鍵ごとの再検索を避ける）。</summary>
 public sealed class Debouncer(TimeSpan delay)
 {
-    private DispatcherTimer? _timer;
+    private IUiTimer? _timer;
 
     public void Run(Action action)
     {
         _timer?.Stop();
-        _timer = new DispatcherTimer { Interval = delay };
-        _timer.Tick += (_, _) =>
+        var timer = Ui.CreateTimer(delay);
+        _timer = timer;
+        timer.Tick += (_, _) =>
         {
-            _timer?.Stop();
+            timer.Stop();
             action();
         };
-        _timer.Start();
+        timer.Start();
     }
 }
 

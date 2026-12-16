@@ -39,9 +39,11 @@ desktop/
 │       ├── ViewModels/               #   画面ごとの ViewModel（Member / Admin / Common / Dialogs）
 │       ├── Views/                    #   画面（.axaml）
 │       ├── Controls/                 #   状態チップ・範囲ゲージ・進捗帯などの部品
-│       ├── Infrastructure/           #   MVVM の基盤、設定、OS のファイルダイアログ
+│       ├── Infrastructure/           #   MVVM の基盤、設定、OS のファイルダイアログ、差し替え口（Platform.cs）
 │       └── Styles/AppStyles.axaml    #   見た目（Web 版の globals.css と同じ色）
-├── tests/FacilityInspection.Client.Tests/   # xUnit（ロジック・API クライアント）
+├── tests/
+│   ├── FacilityInspection.Client.Tests/    # xUnit：API の契約・ロジック・境界値
+│   └── FacilityInspection.Desktop.Tests/   # xUnit：ViewModel（画面の流れ）
 └── scripts/publish.sh / publish.ps1         # 配布用ビルド
 ```
 
@@ -104,7 +106,12 @@ cd desktop
 dotnet test
 ```
 
-API クライアント（CSRF の取得と再送、problem+json の解釈、401 の通知、クエリの組み立て）と、移植したロジック（数値入力の解釈・異常判定・下書き本文の組み立て・点検票の検証・予定フォーム）を確認します。
+| プロジェクト | 件数 | 内容 |
+|---|---|---|
+| Client.Tests | 62（170ケース） | **API の契約**：全エンドポイントのパス・HTTP メソッド・本文・クエリと CSRF の付け方、写真の multipart、追加し忘れの検出<br>**API クライアント**：CSRF の取得と再送、problem+json の解釈、401 の通知、通信エラー<br>**ロジックと境界値**：数値入力の解釈、異常判定（境界値・片側だけの基準）、業務日の切り替わり（日本時間 0 時・年またぎ・うるう日）、下書き本文、点検票の検証、予定フォーム、表示の文言 |
+| Desktop.Tests | 120 | **ViewModel**：ログイン・ログアウト・セッション切れ、未保存の確認、点検の開始・入力・下書き保存・完了（未保存なら先に保存）・他端末更新（409）・開始の取消・写真、承認・差戻し、予定の作成・変更・取消、マスタ・点検票・担当者・操作履歴、ページングと絞り込み、読込の追い越し |
+
+ViewModel は Avalonia の UI スレッド・タイマー・画像の読み込み・OS のダイアログに直接触らず、`Infrastructure/Platform.cs` の差し替え口（`IUiThread`・`IUiTimer`・`IImageDecoder`・`IFileDialogs`・`IDialogHost`・`INavigator`）を通します。テストでは偽の API（`HttpMessageHandler`）・偽のダイアログ・手で進めるタイマーに差し替え、画面を出さずに流れを確かめます（`tests/FacilityInspection.Desktop.Tests/TestKit.cs`）。
 
 ## 配布用のビルド
 

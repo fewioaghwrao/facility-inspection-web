@@ -34,17 +34,17 @@ public sealed class NavItemViewModel : ObservableObject
 }
 
 /// <summary>共通シェル（WEB-COM-003）：左にサイドバー、右に画面。ロールごとにメニューを変える。</summary>
-public sealed class ShellViewModel : ObservableObject
+public sealed class ShellViewModel : ObservableObject, INavigator
 {
-    private readonly MainWindowViewModel _main;
+    private readonly Func<Task> _logout;
     private readonly Session _session;
     private PageViewModel? _currentPage;
 
-    public ShellViewModel(MainWindowViewModel main, Session session)
+    public ShellViewModel(Session session, Func<Task> logout)
     {
-        _main = main;
+        _logout = logout;
         _session = session;
-        session.Shell = this;
+        session.Navigator = this;
         IsManager = session.Me.Role == Role.MaintenanceManager;
         Title = IsManager ? "設備点検（管理）" : "設備点検";
 
@@ -138,7 +138,7 @@ public sealed class ShellViewModel : ObservableObject
         }
 
         CurrentPage?.OnNavigatedFrom();
-        await _main.LogoutAsync();
+        await _logout();
     }
 }
 

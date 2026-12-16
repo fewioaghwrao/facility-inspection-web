@@ -213,11 +213,11 @@ public abstract class FormDialogViewModel : DialogViewModel
 /// <summary>写真の拡大表示と保存。</summary>
 public sealed class PhotoViewerDialogViewModel : DialogViewModel
 {
-    private readonly PlatformDialogs _platform;
+    private readonly IFileDialogs _platform;
     private readonly byte[] _content;
     private string? _message;
 
-    public PhotoViewerDialogViewModel(PlatformDialogs platform, InspectionPhoto photo, string itemName, byte[] content, Bitmap image)
+    public PhotoViewerDialogViewModel(IFileDialogs platform, InspectionPhoto photo, string itemName, byte[] content, Bitmap image)
     {
         _platform = platform;
         _content = content;

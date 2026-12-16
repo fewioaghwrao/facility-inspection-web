@@ -126,7 +126,7 @@ public sealed class LoginViewModel : ObservableObject
 
         ErrorMessage = null;
         IsSubmitting = true;
-        var api = new ApiClient(baseUri);
+        var api = _main.CreateApi(baseUri);
         Me me;
         try
         {

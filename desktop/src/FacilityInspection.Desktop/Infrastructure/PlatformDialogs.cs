@@ -7,7 +7,7 @@ namespace FacilityInspection.Desktop.Infrastructure;
 public sealed record PickedFile(string Name, byte[] Content);
 
 /// <summary>OS のファイル選択・保存ダイアログ（Windows / macOS / Linux の標準ダイアログを使う）。</summary>
-public sealed class PlatformDialogs
+public sealed class PlatformDialogs : IFileDialogs
 {
     private static readonly FilePickerFileType Images = new("写真（JPEG / PNG / WebP）")
     {

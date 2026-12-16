@@ -253,7 +253,7 @@ public sealed class ResultEditorViewModel : ObservableObject
         PickedFile? file;
         try
         {
-            file = await _owner.Session.Platform.PickImageAsync(PhotoApi.MaxUploadBytes);
+            file = await _owner.Session.Files.PickImageAsync(PhotoApi.MaxUploadBytes);
         }
         catch (FileTooLargeException e)
         {

@@ -17,7 +17,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var platform = new PlatformDialogs();
-            var vm = new MainWindowViewModel(AppSettings.Load(), platform);
+            var vm = new MainWindowViewModel(AppSettings.Load(), platform, new AvaloniaImageDecoder());
             var window = new MainWindow { DataContext = vm };
             platform.Attach(window);
             desktop.MainWindow = window;
