@@ -4,6 +4,7 @@
 
 工場設備の日常点検を、予定の作成から点検の入力・承認まで一貫して扱う Web アプリケーションです。
 デスクトップアプリ（Avalonia / SQLite）として作った設備点検システムを、Next.js と ASP.NET Core、PostgreSQL で Web アプリとして作り直しました。
+同じ API に接続する Windows / macOS / Linux 向けの[デスクトップクライアント](#デスクトップクライアントavalonia)もあります。
 
 ![管理者ダッシュボード](docs/images/screens/admin-dashboard.png)
 
@@ -57,11 +58,24 @@ URL：<https://facility-inspection-web.vercel.app/login>
 
 全 24 画面は [画面一覧](docs/screens.md) にあります。
 
+## デスクトップクライアント（Avalonia）
+
+<img src="desktop/docs/images/admin-dashboard.png" alt="デスクトップクライアントの管理者ダッシュボード" width="640">
+
+Web 版と同じ API・同じデータを使うデスクトップアプリです（[`desktop/`](desktop/)）。**バックエンドは変更せず**、ブラウザ版と同じ Cookie 認証＋CSRF トークンで動きます。WPF ではなく Avalonia にしたので、同じコードで **Windows・macOS・Linux** に対応します。
+
+- Web 版の全画面と同じ機能（点検担当者・保全管理者の 2 ロール）
+- 接続先は `appsettings.json` で設定（既定は本番 API）
+- 写真は OS のファイル選択から追加、`Ctrl+S`／`⌘S` で下書き保存、閉じるときに未保存の入力を確認
+
+ビルド・実行・配布の方法と全画面のスクリーンショットは [desktop/README.md](desktop/README.md)、設計は [デスクトップクライアント設計書](docs/design/FacilityInspection_デスクトップクライアント設計書.md) を参照してください。
+
 ## 技術スタック
 
 | 領域 | 技術 |
 |---|---|
 | フロントエンド | Next.js 16（App Router）、React 19、TypeScript、TanStack Query、Tailwind CSS |
+| デスクトップクライアント | Avalonia 11.3、.NET 10（Windows・macOS・Linux） |
 | バックエンド | ASP.NET Core / .NET 10、EF Core 10（Npgsql）、ASP.NET Core Identity |
 | データベース | PostgreSQL 16 |
 | テスト | xUnit、Testcontainers、Vitest、Testing Library、Playwright |
@@ -74,6 +88,7 @@ URL：<https://facility-inspection-web.vercel.app/login>
 flowchart LR
     B["ブラウザ"] -->|HTTPS| V["Vercel<br/>Next.js"]
     V -->|"rewrites<br/>/api/v1/*"| N["Nginx<br/>（VPS）"]
+    K["デスクトップクライアント<br/>Avalonia"] -->|"HTTPS<br/>/api/v1/*"| N
     N --> A["ASP.NET Core API"]
     A --> D[("PostgreSQL 16")]
     A --> P[("写真ストレージ")]
@@ -85,7 +100,7 @@ flowchart LR
 - **写真**：ファイルと状態付きのメタデータで管理し、定期ジョブで不整合を回復
 - **監査**：業務の更新と同じトランザクションで操作履歴を記録
 
-詳しくは [アーキテクチャ](docs/architecture.md) を参照してください。
+詳しくは [アーキテクチャ](docs/architecture.md)、[ER 図](docs/er-diagram.md)、[状態遷移図](docs/state-diagram.md) を参照してください。
 
 ## テスト
 
@@ -95,6 +110,7 @@ flowchart LR
 | バックエンド（統合） | 56 | 実際の PostgreSQL を使った API テスト。認証・認可・CSRF・セッション・同時更新・DB 制約・写真・監査 |
 | フロントエンド（単体・部品） | 141 | 判定・検証の関数、点検入力・写真・承認・予定・点検票・ログインなどの画面部品 |
 | E2E | 3 | 開始→入力→完了→差戻し→修正→承認の流れ、開始取消、ログイン |
+| デスクトップクライアント | 290 | API の契約（全エンドポイント）・CSRF・境界値（170 ケース）、画面の ViewModel（120） |
 
 網羅率は CI の各ジョブの概要に表示しています。
 
@@ -127,15 +143,18 @@ npm run dev
 facility-inspection-web/
 ├── backend/          # ASP.NET Core（src: Domain / Application / Infrastructure / Api、tests: 単体・統合）
 ├── frontend/         # Next.js（app / features / components / lib、e2e）
+├── desktop/          # デスクトップクライアント（Avalonia。src: Client / Desktop、tests）
 ├── deploy/
 │   ├── local/        # ローカル用の PostgreSQL（Docker Compose）
 │   └── vps/          # 本番用の Compose・Nginx・バックアップ・SQL
 ├── docs/
 │   ├── architecture.md
 │   ├── screens.md
-│   ├── design/       # 要件定義書・基本設計書・詳細設計書
+│   ├── er-diagram.md
+│   ├── state-diagram.md
+│   ├── design/       # 要件定義書・基本設計書・詳細設計書・デスクトップクライアント設計書
 │   └── deployment/   # VPS 構築・運用手順
-└── .github/workflows/ci.yml
+└── .github/workflows/  # ci.yml（Web）・desktop.yml（デスクトップ）
 ```
 
 ## ドキュメント
@@ -144,14 +163,17 @@ facility-inspection-web/
 |---|---|
 | [アーキテクチャ](docs/architecture.md) | 配置構成、レイヤー、認証、同時更新、写真、運用、テスト |
 | [画面一覧](docs/screens.md) | 全画面のスクリーンショット |
+| [ER 図](docs/er-diagram.md) | テーブルの関係・列・制約・区分値 |
+| [状態遷移図](docs/state-diagram.md) | 点検・予定・点検票・設備・写真の状態と遷移の条件 |
 | [要件定義書](docs/design/FacilityInspection_要件定義書.md) | 対象業務、役割、機能・非機能要件、受入条件 |
 | [基本設計書](docs/design/FacilityInspection_基本設計書.md) | システム構成、画面と導線、業務処理方式、論理データ設計 |
 | [詳細設計書](docs/design/FacilityInspection_詳細設計書.md) | テーブル・制約、ユースケース、API、写真、認証、試験項目 |
+| [デスクトップクライアント設計書](docs/design/FacilityInspection_デスクトップクライアント設計書.md) | 要件、構成、画面と ViewModel の対応、認証・業務処理方式、配布、テスト |
 | [VPS 構築・運用手順](docs/deployment/VPS-setup.md) | VPS の構築、HTTPS、保守接続、一括登録、バックアップ |
 
-## デスクトップ版からの主な変更
+## 旧デスクトップ版からの主な変更
 
-| 項目 | デスクトップ版 | Web 版 |
+| 項目 | 旧デスクトップ版 | Web 版 |
 |---|---|---|
 | 構成 | Avalonia のクライアント＋ローカルの SQLite | Next.js＋ASP.NET Core API＋PostgreSQL |
 | 認証 | 担当者テーブルのローカルハッシュ | ASP.NET Core Identity、Cookie、CSRF 対策、サーバー側セッション |
@@ -162,6 +184,5 @@ facility-inspection-web/
 
 ## 今後の予定
 
-- ER 図と点検の状態遷移図の追加
 - バックアップの自動化と、隔離した環境での復元試験
 - 写真アップロードとスマートフォン幅の E2E テスト

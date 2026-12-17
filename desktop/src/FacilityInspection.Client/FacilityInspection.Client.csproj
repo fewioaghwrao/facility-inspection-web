@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI に依存しない層：API クライアント（Cookie＋CSRF）、DTO、画面ロジック。外部パッケージは使わない。 -->
+  <PropertyGroup>
+    <RootNamespace>FacilityInspection.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FacilityInspection.Client.Tests" />
+  </ItemGroup>
+</Project>

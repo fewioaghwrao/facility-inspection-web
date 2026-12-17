@@ -1,0 +1,95 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:v="using:FacilityInspection.Desktop.Views"
+             xmlns:vc="using:FacilityInspection.Desktop.Views.Common"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             xmlns:vm2="using:FacilityInspection.Desktop.Views.Member"
+             xmlns:va="using:FacilityInspection.Desktop.Views.Admin"
+             x:Class="FacilityInspection.Desktop.App"
+             Name="設備点検"
+             RequestedThemeVariant="Light">
+
+  <Application.Resources>
+    <!-- 色は frontend/app/globals.css と同じ値 -->
+    <SolidColorBrush x:Key="SteelBrush" Color="#eef1f4" />
+    <SolidColorBrush x:Key="SteelDeepBrush" Color="#dfe4ea" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#ffffff" />
+    <SolidColorBrush x:Key="InkBrush" Color="#1d2935" />
+    <SolidColorBrush x:Key="InkMutedBrush" Color="#556372" />
+    <SolidColorBrush x:Key="LineBrush" Color="#c6ced7" />
+    <SolidColorBrush x:Key="LineStrongBrush" Color="#8f9ba8" />
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#255d9f" />
+    <SolidColorBrush x:Key="PrimaryDeepBrush" Color="#1b4678" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#be1e2d" />
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#fbe9ea" />
+    <SolidColorBrush x:Key="CautionBrush" Color="#f0b800" />
+    <SolidColorBrush x:Key="CautionSoftBrush" Color="#fff6d6" />
+    <SolidColorBrush x:Key="SafeBrush" Color="#1f7a52" />
+    <SolidColorBrush x:Key="SafeSoftBrush" Color="#e3f3ea" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#22313f" />
+    <SolidColorBrush x:Key="BandWaterBrush" Color="#2f6db5" />
+    <SolidColorBrush x:Key="BandAirBrush" Color="#dde3e9" />
+    <SolidColorBrush x:Key="BandVentBrush" Color="#b9c8d6" />
+    <SolidColorBrush x:Key="BandDustBrush" Color="#b9a385" />
+    <SolidColorBrush x:Key="BandOtherBrush" Color="#8c7f9e" />
+  </Application.Resources>
+
+  <!-- ViewModel と画面の対応（リフレクションの ViewLocator は使わない） -->
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:LoginViewModel"><v:LoginView /></DataTemplate>
+    <DataTemplate DataType="vm:ShellViewModel"><v:ShellView /></DataTemplate>
+
+    <DataTemplate DataType="inf:LoadState"><vc:LoadStateView /></DataTemplate>
+    <DataTemplate DataType="vmc:NoticeViewModel"><vc:NoticeView /></DataTemplate>
+    <DataTemplate DataType="vmc:PagerViewModel"><vc:PagerView /></DataTemplate>
+    <DataTemplate DataType="vmc:MonthCalendarViewModel"><vc:MonthCalendarView /></DataTemplate>
+    <DataTemplate DataType="vmc:AuditTrailViewModel"><vc:AuditTrailView /></DataTemplate>
+    <DataTemplate DataType="vmc:PhotoThumbViewModel"><vc:PhotoThumbView /></DataTemplate>
+    <DataTemplate DataType="vmc:ResultRowViewModel"><vc:ResultRowView /></DataTemplate>
+    <DataTemplate DataType="vmm:InspectionRowViewModel"><vc:InspectionRowView /></DataTemplate>
+
+    <DataTemplate DataType="vmd:ConfirmDialogViewModel"><vd:ConfirmDialogView /></DataTemplate>
+    <DataTemplate DataType="vm:LogoutDialogViewModel"><vd:LogoutDialogView /></DataTemplate>
+    <DataTemplate DataType="vmd:PhotoViewerDialogViewModel"><vd:PhotoViewerDialogView /></DataTemplate>
+
+    <DataTemplate DataType="vmm:MemberHomeViewModel"><vm2:MemberHomeView /></DataTemplate>
+    <DataTemplate DataType="vmm:MemberInspectionsViewModel"><vm2:MemberInspectionsView /></DataTemplate>
+    <DataTemplate DataType="vmm:InspectionEntryViewModel"><vm2:InspectionEntryView /></DataTemplate>
+    <DataTemplate DataType="vmm:ResultEditorViewModel"><vm2:ResultEditorView /></DataTemplate>
+
+    <DataTemplate DataType="vma:DashboardViewModel"><va:DashboardView /></DataTemplate>
+    <DataTemplate DataType="vma:InspectionWorklistViewModel"><va:InspectionWorklistView /></DataTemplate>
+    <DataTemplate DataType="vma:AbnormalListViewModel"><va:AbnormalListView /></DataTemplate>
+    <DataTemplate DataType="vma:InspectionReviewViewModel"><va:InspectionReviewView /></DataTemplate>
+    <DataTemplate DataType="vma:ReturnDialogViewModel"><va:ReturnDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:SchedulesViewModel"><va:SchedulesView /></DataTemplate>
+    <DataTemplate DataType="vma:ScheduleFormDialogViewModel"><va:ScheduleFormDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:CancelScheduleDialogViewModel"><va:CancelScheduleDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:EquipmentLedgerViewModel"><va:EquipmentLedgerView /></DataTemplate>
+    <DataTemplate DataType="vma:SitesTabViewModel"><va:SitesTabView /></DataTemplate>
+    <DataTemplate DataType="vma:LocationsTabViewModel"><va:LocationsTabView /></DataTemplate>
+    <DataTemplate DataType="vma:EquipmentsTabViewModel"><va:EquipmentsTabView /></DataTemplate>
+    <DataTemplate DataType="vma:SiteDialogViewModel"><va:SiteDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:LocationDialogViewModel"><va:LocationDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:EquipmentDialogViewModel"><va:EquipmentDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:TemplatesViewModel"><va:TemplatesView /></DataTemplate>
+    <DataTemplate DataType="vma:CreateTemplateDialogViewModel"><va:CreateTemplateDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:TemplateEditorViewModel"><va:TemplateEditorView /></DataTemplate>
+    <DataTemplate DataType="vma:OperatorsViewModel"><va:OperatorsView /></DataTemplate>
+    <DataTemplate DataType="vma:OperatorCreateDialogViewModel"><va:OperatorCreateDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:OperatorEditDialogViewModel"><va:OperatorEditDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:OperatorPasswordDialogViewModel"><va:OperatorPasswordDialogView /></DataTemplate>
+    <DataTemplate DataType="vma:AuditLogsViewModel"><va:AuditLogsView /></DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://FacilityInspection.Desktop/Styles/AppStyles.axaml" />
+  </Application.Styles>
+</Application>

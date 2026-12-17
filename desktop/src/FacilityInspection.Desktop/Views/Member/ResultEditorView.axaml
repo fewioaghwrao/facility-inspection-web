@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Member.ResultEditorView"
+             x:DataType="vmm:ResultEditorViewModel">
+
+  <Border Classes="panel" Margin="0,0,0,12">
+    <Border Classes="abnormalEdge" Classes.on="{Binding IsAbnormal}" CornerRadius="10,0,0,10" Padding="16">
+      <StackPanel Spacing="12">
+        <DockPanel>
+          <c:Chip DockPanel.Dock="Right" Tone="Danger" Text="▲ 異常" IsVisible="{Binding IsAbnormal}" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="h3" Text="{Binding ItemName}" />
+            <TextBlock Classes="small muted bold" VerticalAlignment="Bottom" Text="必須" IsVisible="{Binding IsRequired}" />
+          </StackPanel>
+        </DockPanel>
+
+        <!-- 正常／異常・実施／未実施（選択中をもう一度押すと未選択に戻る） -->
+        <UniformGrid Columns="2" IsVisible="{Binding IsChoice}">
+          <Button Classes="choice yes" Classes.on="{Binding IsYes}" Margin="0,0,6,0"
+                  Content="{Binding YesLabel}" Command="{Binding ChooseYesCommand}" />
+          <Button Classes="choice no" Classes.on="{Binding IsNo}" Margin="6,0,0,0"
+                  Content="{Binding NoLabel}" Command="{Binding ChooseNoCommand}" />
+        </UniformGrid>
+
+        <!-- 数値：判定基準の範囲と入力値の位置 -->
+        <StackPanel Spacing="8" IsVisible="{Binding IsNumeric}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox Classes="number" Classes.invalid="{Binding IsNumericInvalid}" Text="{Binding NumericText}" IsReadOnly="{Binding IsReadOnly}" />
+            <TextBlock FontSize="18" VerticalAlignment="Center" Text="{Binding Unit}" IsVisible="{Binding HasUnit}" />
+          </StackPanel>
+          <TextBlock Classes="small muted" Text="判定基準なし（記録のみ）" IsVisible="{Binding HasNoRange}" />
+          <StackPanel Spacing="6" MaxWidth="520" HorizontalAlignment="Left" IsVisible="{Binding HasRange}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="small" Text="基準" />
+              <TextBlock Classes="small bold" Text="{Binding RangeText}" />
+            </StackPanel>
+            <c:RangeGauge Width="520" Minimum="{Binding GaugeMinimum}" Maximum="{Binding GaugeMaximum}" Value="{Binding GaugeValue}" />
+          </StackPanel>
+        </StackPanel>
+
+        <TextBox Classes="multiline" MaxLength="1000" IsVisible="{Binding IsText}" Text="{Binding TextValue}" IsReadOnly="{Binding IsReadOnly}" />
+        <TextBlock Classes="small danger wrap" Text="{Binding InvalidMessage}" IsVisible="{Binding HasInvalidMessage}" />
+
+        <Button Classes="link" Content="コメントを書く" IsVisible="{Binding ShowCommentButton}" Command="{Binding ShowCommentCommand}" />
+        <c:FormField Label="コメント" IsVisible="{Binding ShowComment}">
+          <TextBox Classes="multiline" MaxLength="1000" Text="{Binding CommentText}" IsReadOnly="{Binding IsReadOnly}" />
+        </c:FormField>
+
+        <!-- 写真（追加・削除はその場で保存される） -->
+        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" IsVisible="{Binding ShowPhotoPanel}">
+          <StackPanel Spacing="10">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="{Binding AddPhotoText}" Command="{Binding AddPhotoCommand}" IsVisible="{Binding IsEditable}" />
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="small bold" Text="写真" />
+                <TextBlock Classes="small muted" Text="{Binding PhotoCountText}" />
+              </StackPanel>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Photos}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Classes="small danger wrap" Text="{Binding PhotoMessage}" IsVisible="{Binding HasPhotoMessage}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+  </Border>
+</UserControl>

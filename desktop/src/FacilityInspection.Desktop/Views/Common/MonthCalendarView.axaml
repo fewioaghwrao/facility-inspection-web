@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Common.MonthCalendarView"
+             x:DataType="vmc:MonthCalendarViewModel">
+
+  <Border Classes="panel" Padding="16">
+    <StackPanel Spacing="8">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button MinWidth="40" Content="‹" ToolTip.Tip="前の月" Command="{Binding PrevCommand}" />
+          <Button Content="今日" Command="{Binding TodayCommand}" />
+          <Button MinWidth="40" Content="›" ToolTip.Tip="次の月" Command="{Binding NextCommand}" />
+        </StackPanel>
+        <TextBlock Classes="h2" VerticalAlignment="Center" Text="{Binding Title}" />
+      </DockPanel>
+      <UniformGrid Columns="7">
+        <TextBlock Classes="tiny bold sunday" HorizontalAlignment="Center" Text="日" />
+        <TextBlock Classes="tiny bold muted" HorizontalAlignment="Center" Text="月" />
+        <TextBlock Classes="tiny bold muted" HorizontalAlignment="Center" Text="火" />
+        <TextBlock Classes="tiny bold muted" HorizontalAlignment="Center" Text="水" />
+        <TextBlock Classes="tiny bold muted" HorizontalAlignment="Center" Text="木" />
+        <TextBlock Classes="tiny bold muted" HorizontalAlignment="Center" Text="金" />
+        <TextBlock Classes="tiny bold saturday" HorizontalAlignment="Center" Text="土" />
+      </UniformGrid>
+      <ItemsControl ItemsSource="{Binding Cells}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="7" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vmc:CalendarCellViewModel">
+            <Panel>
+              <Button Classes="cell" Classes.today="{Binding IsToday}" Classes.selected="{Binding IsSelected}"
+                      IsVisible="{Binding IsDay}" ToolTip.Tip="{Binding ToolTip}" Command="{Binding SelectCommand}">
+                <StackPanel Spacing="1">
+                  <TextBlock HorizontalAlignment="Center" Classes.bold="{Binding IsToday}" Text="{Binding DayText}" />
+                  <TextBlock Classes="cellSub" Classes.open="{Binding HasOpen}" Classes.sel="{Binding IsSelected}" Text="{Binding SubText}" />
+                </StackPanel>
+              </Button>
+            </Panel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ContentControl Content="{Binding Load}" />
+      <TextBlock Classes="tiny muted wrap" Text="数字の下は、未着手・実施中・差戻しの件数（残）または予定件数です。" />
+    </StackPanel>
+  </Border>
+</UserControl>

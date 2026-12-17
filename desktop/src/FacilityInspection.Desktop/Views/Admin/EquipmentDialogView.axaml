@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.EquipmentDialogView"
+             x:DataType="vma:EquipmentDialogViewModel">
+
+  <DockPanel Width="{Binding DialogWidth}">
+    <vd:FormDialogFooter DockPanel.Dock="Bottom" />
+    <ScrollViewer MaxHeight="640">
+      <StackPanel Margin="20" Spacing="14">
+        <vd:FormDialogHeader />
+        <Grid ColumnDefinitions="*,16,*" RowDefinitions="Auto,14,Auto,14,Auto,14,Auto,14,Auto">
+          <c:FormField Grid.Row="0" Grid.Column="0" Label="設備コード" IsRequired="True" Hint="{Binding CodeHint}" Error="{Binding EquipmentCodeError}">
+            <TextBox MaxLength="30" Text="{Binding Code}" IsReadOnly="{Binding IsExisting}" />
+          </c:FormField>
+          <c:FormField Grid.Row="0" Grid.Column="2" Label="設備種別" IsRequired="True" Hint="{Binding TypeHint}" Error="{Binding EquipmentTypeError}">
+            <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding Type}" IsEnabled="{Binding IsNew}" />
+          </c:FormField>
+          <c:FormField Grid.Row="2" Grid.Column="0" Label="設備名" IsRequired="True" Error="{Binding NameError}">
+            <TextBox MaxLength="100" Text="{Binding Name}" />
+          </c:FormField>
+          <c:FormField Grid.Row="2" Grid.Column="2" Label="設置場所" IsRequired="True" Hint="有効な設置場所だけを表示しています。" Error="{Binding LocationIdError}">
+            <ComboBox ItemsSource="{Binding LocationOptions}" SelectedItem="{Binding Location}" />
+          </c:FormField>
+          <c:FormField Grid.Row="4" Grid.Column="0" Label="メーカー">
+            <TextBox MaxLength="100" Text="{Binding Manufacturer}" />
+          </c:FormField>
+          <c:FormField Grid.Row="4" Grid.Column="2" Label="型式">
+            <TextBox MaxLength="100" Text="{Binding ModelNumber}" />
+          </c:FormField>
+          <c:FormField Grid.Row="6" Grid.Column="0" Label="製造番号">
+            <TextBox MaxLength="100" Text="{Binding SerialNumber}" />
+          </c:FormField>
+          <c:FormField Grid.Row="6" Grid.Column="2" Label="設置日" Error="{Binding InstalledOnError}">
+            <CalendarDatePicker SelectedDate="{Binding InstalledOn}" />
+          </c:FormField>
+          <c:FormField Grid.Row="8" Grid.Column="0" Label="状態" IsRequired="True" Hint="{Binding StatusHint}" Error="{Binding StatusError}" IsVisible="{Binding IsExisting}">
+            <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding Status}" IsEnabled="{Binding CanChangeStatus}" />
+          </c:FormField>
+        </Grid>
+        <c:FormField Label="備考">
+          <TextBox Classes="multiline" MaxLength="1000" Text="{Binding Notes}" />
+        </c:FormField>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

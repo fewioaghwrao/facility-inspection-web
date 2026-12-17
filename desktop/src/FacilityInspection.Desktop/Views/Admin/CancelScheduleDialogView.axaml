@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.CancelScheduleDialogView"
+             x:DataType="vma:CancelScheduleDialogViewModel">
+
+  <DockPanel Width="{Binding DialogWidth}">
+    <vd:FormDialogFooter DockPanel.Dock="Bottom" />
+    <ScrollViewer MaxHeight="640">
+      <StackPanel Margin="20" Spacing="14">
+        <vd:FormDialogHeader />
+        <TextBlock Classes="wrap" Text="{Binding Summary}" />
+        <c:FormField Label="取消理由" Hint="操作履歴に記録されます（任意）。" Error="{Binding ReasonError}">
+          <TextBox Classes="multiline" MaxLength="1000" Text="{Binding Reason}" />
+        </c:FormField>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

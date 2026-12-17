@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.LoginView"
+             x:DataType="vm:LoginViewModel">
+
+  <Grid ColumnDefinitions="*,480">
+    <!-- 左：配管識別帯をそのまま見せる。画面の印象はここだけで作り、フォーム側は静かにする -->
+    <Grid Grid.Column="0" RowDefinitions="*,*,*,*,*">
+      <Border Grid.Row="0" Background="{StaticResource BandWaterBrush}" />
+      <Border Grid.Row="1" Background="{StaticResource BandAirBrush}" />
+      <Border Grid.Row="2" Background="{StaticResource BandVentBrush}" />
+      <Border Grid.Row="3" Background="{StaticResource BandDustBrush}" />
+      <Border Grid.Row="4" Background="{StaticResource BandOtherBrush}" />
+    </Grid>
+    <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}">
+      <ScrollViewer>
+        <StackPanel Margin="44,48" Spacing="18" VerticalAlignment="Center">
+          <StackPanel Spacing="6" Margin="0,0,0,12">
+            <TextBlock Classes="h1" FontSize="28" Text="設備点検" />
+            <TextBlock Classes="muted wrap" Text="担当の点検と、点検結果の確認・承認を行います。" />
+          </StackPanel>
+          <Border Classes="notice info" IsVisible="{Binding HasInfo}">
+            <TextBlock Classes="noticeText wrap" Text="{Binding InfoMessage, StringFormat='✓ {0}'}" />
+          </Border>
+          <c:FormField Label="ログインID">
+            <TextBox x:Name="LoginIdBox" Text="{Binding LoginId}" />
+          </c:FormField>
+          <c:FormField Label="パスワード">
+            <TextBox x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="●" RevealPassword="{Binding ShowPassword}" />
+          </c:FormField>
+          <CheckBox IsChecked="{Binding ShowPassword}" Content="パスワードを表示する" />
+          <Border Classes="notice" IsVisible="{Binding HasError}">
+            <TextBlock Classes="noticeText wrap" Text="{Binding ErrorMessage}" />
+          </Border>
+          <Button Classes="primary" HorizontalAlignment="Stretch" MinHeight="46" IsDefault="True"
+                  Content="{Binding SubmitText}" Command="{Binding LoginCommand}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Dialogs.FormDialogFooter"
+             x:DataType="vmd:FormDialogViewModel">
+
+  <Border Classes="dialogFooter">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Content="やめる" Command="{Binding CancelCommand}" />
+      <Button Classes="primary" IsVisible="{Binding IsNotDanger}" Content="{Binding SubmitText}" Command="{Binding SubmitCommand}" />
+      <Button Classes="dangerSolid" IsVisible="{Binding IsDanger}" Content="{Binding SubmitText}" Command="{Binding SubmitCommand}" />
+    </StackPanel>
+  </Border>
+</UserControl>

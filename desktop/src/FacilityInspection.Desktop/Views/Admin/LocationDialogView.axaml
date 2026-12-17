@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.LocationDialogView"
+             x:DataType="vma:LocationDialogViewModel">
+
+  <DockPanel Width="{Binding DialogWidth}">
+    <vd:FormDialogFooter DockPanel.Dock="Bottom" />
+    <ScrollViewer MaxHeight="640">
+      <StackPanel Margin="20" Spacing="14">
+        <vd:FormDialogHeader />
+        <c:FormField Label="工場" IsRequired="True" Hint="{Binding SiteHint}" Error="{Binding FactorySiteIdError}">
+          <Panel>
+            <ComboBox ItemsSource="{Binding SiteOptions}" SelectedItem="{Binding Site}" IsVisible="{Binding IsNew}" />
+            <TextBox IsReadOnly="True" Text="{Binding SiteText}" IsVisible="{Binding IsExisting}" />
+          </Panel>
+        </c:FormField>
+        <c:FormField Label="場所コード" IsRequired="True" Hint="{Binding CodeHint}" Error="{Binding CodeError}">
+          <TextBox MaxLength="30" Text="{Binding Code}" IsReadOnly="{Binding IsExisting}" />
+        </c:FormField>
+        <c:FormField Label="場所名" IsRequired="True" Error="{Binding NameError}">
+          <TextBox MaxLength="100" Text="{Binding Name}" />
+        </c:FormField>
+        <c:FormField Label="階" Error="{Binding FloorError}">
+          <TextBox MaxLength="20" Text="{Binding Floor}" />
+        </c:FormField>
+        <c:FormField Label="説明" Error="{Binding DescriptionError}">
+          <TextBox Classes="multiline" MaxLength="500" Text="{Binding Description}" />
+        </c:FormField>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

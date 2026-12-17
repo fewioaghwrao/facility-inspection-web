@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.OperatorEditDialogView"
+             x:DataType="vma:OperatorEditDialogViewModel">
+
+  <DockPanel Width="{Binding DialogWidth}">
+    <vd:FormDialogFooter DockPanel.Dock="Bottom" />
+    <ScrollViewer MaxHeight="640">
+      <StackPanel Margin="20" Spacing="14">
+        <vd:FormDialogHeader />
+        <c:FormField Label="表示名" IsRequired="True" Error="{Binding DisplayNameError}">
+          <TextBox MaxLength="100" Text="{Binding DisplayName}" />
+        </c:FormField>
+        <c:FormField Label="ロール" IsRequired="True" Error="{Binding RoleError}">
+          <UniformGrid Columns="2">
+            <Border Classes="radioCard" Classes.on="{Binding IsInspector}" Margin="0,0,6,0">
+              <RadioButton GroupName="role" Content="{Binding InspectorLabel}" IsChecked="{Binding IsInspector}" />
+            </Border>
+            <Border Classes="radioCard" Classes.on="{Binding IsManager}" Margin="6,0,0,0">
+              <RadioButton GroupName="role" Content="{Binding ManagerLabel}" IsChecked="{Binding IsManager}" />
+            </Border>
+          </UniformGrid>
+        </c:FormField>
+        <TextBlock Classes="small muted wrap"
+                   Text="ロールの変更はログイン中の端末にも反映されます。保全管理者が0人になる変更と、未完了の点検が割り当てられた点検担当者のロール変更はできません。" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

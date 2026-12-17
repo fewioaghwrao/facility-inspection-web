@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Dialogs.ConfirmDialogView"
+             x:DataType="vmd:ConfirmDialogViewModel">
+
+  <StackPanel Width="500">
+    <StackPanel Margin="20" Spacing="10">
+      <TextBlock Classes="h2 wrap" Text="{Binding Title}" />
+      <TextBlock Classes="bold wrap" Text="{Binding Subject}" IsVisible="{Binding Subject, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="wrap" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="danger wrap" Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="wrap" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <CheckBox IsVisible="{Binding HasCheck}" IsChecked="{Binding IsChecked}">
+        <TextBlock Classes="wrap" Text="{Binding CheckLabel}" />
+      </CheckBox>
+    </StackPanel>
+    <Border Classes="dialogFooter">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" />
+        <Button Classes="primary" IsVisible="{Binding IsNotDanger}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+        <Button Classes="dangerSolid" IsVisible="{Binding IsDanger}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

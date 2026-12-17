@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.SchedulesView"
+             x:DataType="vma:SchedulesViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1240" Spacing="16">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="primary" Content="予定を追加" Command="{Binding AddCommand}" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="h1" Text="予定管理" />
+          <TextBlock Classes="muted wrap" Text="点検予定の作成・変更・取消を行います。変更・取消は点検の開始前だけできます。" />
+        </StackPanel>
+      </DockPanel>
+      <ContentControl Content="{Binding Notice}" />
+      <Grid ColumnDefinitions="370,28,*">
+        <ContentControl Grid.Column="0" VerticalAlignment="Top" Content="{Binding Calendar}" />
+        <StackPanel Grid.Column="2" Spacing="12">
+          <DockPanel>
+            <CheckBox DockPanel.Dock="Right" Content="取消済みも表示" IsChecked="{Binding IncludeCancelled}" />
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <TextBlock Classes="h2" Text="{Binding DayTitle}" />
+              <TextBlock Classes="muted" VerticalAlignment="Bottom" Text="{Binding CountText}" />
+            </StackPanel>
+          </DockPanel>
+          <ContentControl Content="{Binding DayLoad}" />
+          <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+            <StackPanel Spacing="4" HorizontalAlignment="Center">
+              <TextBlock Classes="bold" HorizontalAlignment="Center" Text="この日の予定はありません" />
+              <TextBlock Classes="small muted" HorizontalAlignment="Center" Text="「予定を追加」から登録できます。" />
+            </StackPanel>
+          </Border>
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vma:AdminScheduleRow">
+                <Border Classes="tag" Margin="0,0,0,8" Opacity="{Binding RowOpacity}">
+                  <Grid ColumnDefinitions="10,*">
+                    <Border Classes="band" Background="{Binding EquipmentType, Converter={x:Static c:Converters.BandBrush}}" />
+                    <DockPanel Grid.Column="1" Margin="16,12">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <c:StatusBadge Status="{Binding Status}" IsVisible="{Binding IsActive}" />
+                        <Button Content="変更" IsVisible="{Binding IsEditable}" Command="{Binding EditCommand}" />
+                        <Button Classes="danger" Content="取消" IsVisible="{Binding IsEditable}" Command="{Binding CancelCommand}" />
+                      </StackPanel>
+                      <StackPanel Spacing="2" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="bold" Text="{Binding Title}" />
+                          <TextBlock Classes="danger" Text="取消済み" IsVisible="{Binding IsCancelled}" />
+                        </StackPanel>
+                        <TextBlock Classes="small muted wrap" Text="{Binding Sub}" />
+                        <TextBlock Classes="small wrap" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

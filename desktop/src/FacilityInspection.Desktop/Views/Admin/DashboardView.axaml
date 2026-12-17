@@ -1,0 +1,173 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.DashboardView"
+             x:DataType="vma:DashboardViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1200" Spacing="20">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button MinWidth="40" Content="‹" ToolTip.Tip="前の日" Command="{Binding PrevDayCommand}" />
+          <CalendarDatePicker Width="170" SelectedDate="{Binding PickerDate}" />
+          <Button MinWidth="40" Content="›" ToolTip.Tip="次の日" Command="{Binding NextDayCommand}" />
+          <Button Content="今日" IsVisible="{Binding IsNotToday}" Command="{Binding TodayCommand}" />
+        </StackPanel>
+        <TextBlock Classes="h1" VerticalAlignment="Center" Text="{Binding Heading}" />
+      </DockPanel>
+      <ContentControl Content="{Binding Load}" />
+
+      <StackPanel Spacing="20" IsVisible="{Binding HasData}">
+        <!-- 主役：当日の進捗。1本の帯で状態の内訳を見せ、件数は凡例に文字で出す -->
+        <Border Classes="panel" Padding="20">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <TextBlock Classes="bold" VerticalAlignment="Bottom" Margin="0,0,0,8" Text="進捗" />
+              <TextBlock FontSize="44" FontWeight="Bold" Text="{Binding RateText}" />
+              <TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,8" Text="{Binding RateNote}" />
+            </StackPanel>
+            <TextBlock Classes="muted" Text="この日の予定はありません。" IsVisible="{Binding HasNoPlans}" />
+            <c:StackedBar Segments="{Binding Segments}" IsVisible="{Binding HasPlans}" />
+            <ItemsControl ItemsSource="{Binding Segments}" IsVisible="{Binding HasPlans}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="c:BarSegment">
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,20,4">
+                    <Border Width="12" Height="12" CornerRadius="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{Binding Brush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="small" Text="{Binding Label}" />
+                    <TextBlock Classes="small bold" Text="{Binding CountText}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- 対応が必要なもの（押すと一覧を開く） -->
+        <ItemsControl ItemsSource="{Binding Metrics}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="4" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vma:MetricViewModel">
+              <Button Classes="card" Margin="0,0,12,0" Command="{Binding OpenCommand}">
+                <Border Classes="panel" Classes.alert="{Binding IsAlert}" Padding="16">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="small bold" Text="{Binding Label}" />
+                    <TextBlock FontSize="32" FontWeight="Bold" Classes.danger="{Binding IsAlert}" Text="{Binding ValueText}" />
+                    <TextBlock Classes="small muted wrap" Text="{Binding Note}" />
+                  </StackPanel>
+                </Border>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid ColumnDefinitions="*,20,*">
+          <Border Grid.Column="0" Classes="panel" VerticalAlignment="Top">
+            <StackPanel>
+              <Border Classes="panelHeader">
+                <TextBlock Classes="h3" Text="承認待ち（古い順）" />
+              </Border>
+              <TextBlock Classes="bold" Margin="16,28" HorizontalAlignment="Center" Text="承認待ちの点検はありません" IsVisible="{Binding HasNoPendingApprovals}" />
+              <ItemsControl ItemsSource="{Binding PendingApprovals}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vma:PendingApprovalRow">
+                    <Border Classes="row">
+                      <Button Classes="row" Command="{Binding OpenCommand}">
+                        <StackPanel Spacing="2">
+                          <DockPanel>
+                            <c:Chip DockPanel.Dock="Right" Tone="Danger" Text="{Binding AbnormalText}" IsVisible="{Binding HasAbnormal}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Classes="bold" Text="{Binding Code}" />
+                              <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
+                            </StackPanel>
+                          </DockPanel>
+                          <TextBlock Classes="small muted" Text="{Binding Sub}" />
+                        </StackPanel>
+                      </Button>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="2" Classes="panel" VerticalAlignment="Top">
+            <StackPanel>
+              <Border Classes="panelHeader">
+                <TextBlock Classes="h3" Text="最近の異常" />
+              </Border>
+              <TextBlock Classes="bold" Margin="16,28" HorizontalAlignment="Center" Text="期間内の異常はありません" IsVisible="{Binding HasNoRecentAbnormal}" />
+              <ItemsControl ItemsSource="{Binding RecentAbnormal}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vma:RecentAbnormalRow">
+                    <Border Classes="row">
+                      <Button Classes="row" Command="{Binding OpenCommand}">
+                        <Grid ColumnDefinitions="Auto,*">
+                          <TextBlock Classes="danger" Margin="0,0,10,0" Text="▲" />
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Classes="bold" Text="{Binding Code}" />
+                              <TextBlock Text="{Binding ItemName}" />
+                              <TextBlock Classes="danger" Text="{Binding ValueText}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Classes="small muted" VerticalAlignment="Center" Text="{Binding Sub}" />
+                              <c:StatusBadge Status="{Binding Status}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Grid>
+                      </Button>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Border Classes="panel" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="h3" Text="{Binding TrendTitle}" />
+            <ItemsControl ItemsSource="{Binding Trend}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vma:TrendDayViewModel">
+                  <StackPanel Spacing="2">
+                    <Panel Height="100" Width="40" HorizontalAlignment="Center">
+                      <Border VerticalAlignment="Bottom" CornerRadius="2,2,0,0" Background="{StaticResource SteelDeepBrush}" Height="{Binding TotalHeight}" />
+                      <Border VerticalAlignment="Bottom" CornerRadius="2,2,0,0" Background="{StaticResource PrimaryBrush}" Height="{Binding DoneHeight}" />
+                    </Panel>
+                    <TextBlock Classes="small" HorizontalAlignment="Center" Text="{Binding DateText}" />
+                    <TextBlock Classes="small muted" HorizontalAlignment="Center" Text="{Binding CountText}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="tiny muted" Text="濃い部分が実施済み（完了・承認済み）、薄い部分が予定件数です。" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Classes="tiny muted" HorizontalAlignment="Right" Text="{Binding GeneratedText}" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

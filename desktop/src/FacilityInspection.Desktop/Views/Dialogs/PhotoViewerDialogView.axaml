@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Dialogs.PhotoViewerDialogView"
+             x:DataType="vmd:PhotoViewerDialogViewModel">
+
+  <DockPanel Width="920">
+    <Border DockPanel.Dock="Bottom" Classes="dialogFooter">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+          <Button Content="ファイルに保存…" Command="{Binding SaveCommand}" />
+          <Button Classes="primary" Content="閉じる" Command="{Binding CloseCommand}" />
+        </StackPanel>
+        <TextBlock Classes="small safe" VerticalAlignment="Center" Text="{Binding Message}" />
+      </DockPanel>
+    </Border>
+    <StackPanel DockPanel.Dock="Top" Margin="20,16,20,8" Spacing="2">
+      <TextBlock Classes="h2 wrap" Text="{Binding Title}" />
+      <TextBlock Classes="small muted" Text="{Binding Info}" />
+    </StackPanel>
+    <Image Margin="20,0,20,16" MaxHeight="600" Stretch="Uniform" Source="{Binding Image}" />
+  </DockPanel>
+</UserControl>

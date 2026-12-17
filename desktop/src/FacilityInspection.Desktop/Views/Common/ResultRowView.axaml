@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Common.ResultRowView"
+             x:DataType="vmc:ResultRowViewModel">
+
+  <Border Classes="row">
+    <Border Classes="abnormalEdge" Classes.on="{Binding IsAbnormal}" Padding="16,12">
+      <Grid ColumnDefinitions="240,*">
+        <StackPanel Spacing="2" Margin="0,0,16,0">
+          <TextBlock Classes="bold wrap" Text="{Binding ItemName}" />
+          <TextBlock Classes="tiny muted wrap" Text="{Binding Meta}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock FontSize="18" FontWeight="Bold" Classes.danger="{Binding IsAbnormal}" TextWrapping="Wrap" Text="{Binding ValueText}" />
+            <c:Chip Tone="Danger" Text="▲ 異常" IsVisible="{Binding IsAbnormal}" />
+          </StackPanel>
+          <TextBlock Classes="small wrap" Text="{Binding Comment}" IsVisible="{Binding HasComment}" />
+          <ItemsControl ItemsSource="{Binding Photos}" IsVisible="{Binding HasPhotos}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Border>
+</UserControl>

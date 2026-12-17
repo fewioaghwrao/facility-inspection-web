@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Dialogs.FormDialogHeader"
+             x:DataType="vmd:FormDialogViewModel">
+
+  <StackPanel Spacing="12">
+    <TextBlock Classes="h2 wrap" Text="{Binding Title}" />
+    <Border Classes="notice" IsVisible="{Binding HasErrorMessage}">
+      <TextBlock Classes="noticeText wrap" Text="{Binding ErrorMessage}" />
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FacilityInspection.Desktop.Controls"
+             xmlns:inf="using:FacilityInspection.Desktop.Infrastructure"
+             xmlns:vm="using:FacilityInspection.Desktop.ViewModels"
+             xmlns:vmc="using:FacilityInspection.Desktop.ViewModels.Common"
+             xmlns:vmd="using:FacilityInspection.Desktop.ViewModels.Dialogs"
+             xmlns:vmm="using:FacilityInspection.Desktop.ViewModels.Member"
+             xmlns:vma="using:FacilityInspection.Desktop.ViewModels.Admin"
+             xmlns:vd="using:FacilityInspection.Desktop.Views.Dialogs"
+             x:Class="FacilityInspection.Desktop.Views.Admin.InspectionWorklistView"
+             x:DataType="vma:InspectionWorklistViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="32,28" MaxWidth="1100" Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h1" Text="{Binding Title}" />
+        <TextBlock Classes="muted wrap" Text="{Binding Description}" />
+      </StackPanel>
+      <Border Classes="panel" Padding="16">
+        <StackPanel Orientation="Horizontal">
+          <c:FormField Width="200" Margin="0,0,16,0" Label="状態" IsVisible="{Binding ShowStatusFilter}">
+            <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding Status}" />
+          </c:FormField>
+          <c:FormField Width="230" Margin="0,0,16,0" Label="工場">
+            <ComboBox ItemsSource="{Binding Filter.Sites}" SelectedItem="{Binding Filter.Site}" />
+          </c:FormField>
+          <c:FormField Width="200" Margin="0,0,16,0" Label="予定日（から）">
+            <CalendarDatePicker SelectedDate="{Binding Filter.From}" />
+          </c:FormField>
+          <c:FormField Width="200" Label="予定日（まで）">
+            <CalendarDatePicker SelectedDate="{Binding Filter.To}" />
+          </c:FormField>
+        </StackPanel>
+      </Border>
+      <ContentControl Content="{Binding Load}" />
+      <Border Classes="panel" Padding="16,36" IsVisible="{Binding IsEmpty}">
+        <TextBlock Classes="bold" HorizontalAlignment="Center" Text="{Binding EmptyTitle}" />
+      </Border>
+      <Border Classes="panel" IsVisible="{Binding HasRows}">
+        <ItemsControl ItemsSource="{Binding Rows}" />
+      </Border>
+      <ContentControl Content="{Binding Pager}" />
+      <TextBlock Classes="small muted" IsVisible="{Binding ShowNotStartedHint}" Text="担当者の変更や取消は「予定管理」から行えます（開始前の予定のみ）。" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
