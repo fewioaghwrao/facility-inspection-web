@@ -3,10 +3,11 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-DETAIL |
-| 文書版 | 0.10 |
+| 文書版 | 0.11 |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-12-08 |
+| 更新日 | 2026-12-18 |
 | 上位文書 | `FacilityInspection_要件定義書.md` / `FacilityInspection_基本設計書.md` |
+| 関連文書 | `FacilityInspection_デスクトップクライアント設計書.md`（本書のAPI・認証を使うデスクトップクライアント） |
 | 開発対象 | Facility Inspection Web（`facility-inspection-web`） |
 | プラットフォーム | Next.js 16 / ASP.NET Core 10 / EF Core 10 / PostgreSQL 16 |
 | 原典 | Desktop版の要件定義・基本設計・詳細設計 v1.0（2026-08-21） |
@@ -17,6 +18,7 @@
 
 - 業務要件・受入条件は要件定義書、システム・画面・方式は基本設計書、本書は物理DB、処理契約、API、クラス責務、検証、試験観点を担当する。
 - アプリは**新規独立リポジトリ**で作り、Desktop版から実行時依存しない。
+- 同じリポジトリの `desktop/` に、本書のAPI（7章）・認証（10章）・エラー（13章）をそのまま使うデスクトップクライアントを置く。クライアント側の設計は [デスクトップクライアント設計書](FacilityInspection_デスクトップクライアント設計書.md) に定め、本書のAPI・DBは変えない。
 - Facility専用PostgreSQL 16コンテナに専用DB `facility_inspection_db` とアプリ専用DBロールを用意する。Invoice/FAQのDBとは分離する。
 - 認証は`IdentityUser<Guid>`と`IdentityRole<Guid>`、業務上の`Operator`とは1対1。
 - クライアントから送る権限情報・異常フラグ・監査時刻・写真パスは信頼しない。
@@ -1031,6 +1033,8 @@ Pull Request
 | `Views/*` | Avalonia XAMLを直接流用しない。Web画面として新規製造 |
 | `FacilityInspection.Tests/*` | Domainルールを選別移植、PostgreSQL/API/E2Eを追加 |
 
+旧Desktop版の画面・ViewModelは流用していない。同じAPIを使う新しいデスクトップクライアントのクラスと Web版（`frontend/`）との対応は、[デスクトップクライアント設計書](FacilityInspection_デスクトップクライアント設計書.md) 7.3 を参照。
+
 **原典の既知レビュー項目の反映**：未実施判定で`NotStarted`を拾う、結果辞書の重複Addを避ける、監査対象を拡張、Repository生成をDIに統一する。
 
 ## 17. 要件トレーサビリティ
@@ -1081,6 +1085,7 @@ Pull Request
 | 0.8 | 2026-12-01 | ログアウト時のサーバー側セッション失効（7章 auth/logout・10.1・12章）、試験 API-20～23（15.3） |
 | 0.9 | 2026-12-07 | VPS専用DB・公開API・認証情報運用・一括登録のSQL/権限/試験結果を反映（4.1・5.2・7・10・12・14・18） |
 | 0.10 | 2026-12-08 | 公開向けに整理：フロントのVercel配信（10.2）、決定事項の整理（18章）、作業記録を手順書へ移し本文から版の注記を除去（14.2・14.7・15.4・15.5） |
+| 0.11 | 2026-12-18 | デスクトップクライアント設計書への参照を追加（関連文書・1章・16章）。本書のAPI・DBの変更はなし |
 
 - Desktop版（`facility-inspection-app`）の要件定義書・基本設計書・詳細設計書（文書版1.0、2026-08-21）。
 - PostgreSQL Versioning Policy: <https://www.postgresql.org/support/versioning/>

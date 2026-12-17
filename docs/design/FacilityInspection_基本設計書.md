@@ -3,19 +3,20 @@
 | 項目 | 内容 |
 |---|---|
 | 文書ID | FIW-BASIC |
-| 文書版 | 0.5 |
+| 文書版 | 0.6 |
 | 作成日 | 2026-11-21 |
-| 更新日 | 2026-12-08 |
+| 更新日 | 2026-12-18 |
 | 対象 | 独立したFacility Inspection Webリポジトリ |
 | 上位文書 | `FacilityInspection_要件定義書.md` |
 | 下位文書 | `FacilityInspection_詳細設計書.md` |
+| 関連文書 | `FacilityInspection_デスクトップクライアント設計書.md`（同じAPIに接続するデスクトップクライアント） |
 | 原典 | Desktop版の要件定義書・基本設計書・詳細設計書（文書版1.0、2026-08-21） |
 
 > 本書はWeb版の構成・画面・業務処理方式・データ・運用の基本方針を定義する。Desktop版から引き継ぐ点と変える点は11章にまとめる。全体像は [アーキテクチャ](../architecture.md) も参照。
 
 ## 1. 基本方針・設計原則
 
-- **全面移行**：Avaloniaクライアント・ローカルSQLite依存を新Webリポジトリに持ち込まない。
+- **全面移行**：旧Desktop版のAvaloniaクライアント・ローカルSQLite依存を新Webリポジトリに持ち込まない。なお、同じAPIだけを使う新しいデスクトップクライアントは `desktop/` に別途作成した（[デスクトップクライアント設計書](FacilityInspection_デスクトップクライアント設計書.md) 1.2）。
 - **業務モデル継承**：工場、場所、設備、点検予定、結果、承認の概念と2ロールを維持する。
 - **API中心**：Next.jsは表示・入力を担い、業務ルールと認可は.NET APIで実行する。
 - **モジュラーモノリス**：小規模VPSで過剰分散を避け、内部を責務・機能別に分離する。
@@ -38,12 +39,13 @@ flowchart TB
     APP --> INF[Infrastructure Adapters]
     INF --> DB[(PostgreSQL 16 / facility_inspection_db)]
     INF --> PS[(Private Photo Storage)]
+    DK[Desktop Client / Avalonia] -->|"HTTPS /api/v1/*"| NX
     API --> LOG[Structured Logging]
     OPS[Deployment / Backup Jobs] --> DB
     OPS --> PS
 ```
 
-画面はVercelで配信し（<https://facility-inspection-web.vercel.app>）、APIはVPSのNginxがTLSを終端して <https://facility-api.oybusin.com> で公開する。ブラウザは画面と同じオリジンの `/api/v1/*` を呼び、Next.jsのrewritesがAPIへ中継する。これによりCookie認証・CSRF対策を同一オリジンの前提のまま使い、CORSは開けない。
+画面はVercelで配信し（<https://facility-inspection-web.vercel.app>）、APIはVPSのNginxがTLSを終端して <https://facility-api.oybusin.com> で公開する。ブラウザは画面と同じオリジンの `/api/v1/*` を呼び、Next.jsのrewritesがAPIへ中継する。これによりCookie認証・CSRF対策を同一オリジンの前提のまま使い、CORSは開けない。デスクトップクライアントはブラウザではないためCORSの対象外で、APIへ直接HTTPSで接続し、同じCookie認証・CSRFトークンを使う（API・Nginxの設定は変えない）。
 
 ### 2.2 スタック
 
@@ -91,6 +93,9 @@ facility-inspection-web/
 │   └── tests/
 │       ├── FacilityInspection.UnitTests/
 │       └── FacilityInspection.IntegrationTests/
+├── desktop/                          # デスクトップクライアント（Avalonia。別ソリューション、バックエンドを参照しない）
+│   ├── src/                          # Client（API・表示ロジック）/ Desktop（画面）
+│   └── tests/
 ├── frontend/
 │   ├── app/                          # App Router（login / member / admin）
 │   ├── components/
@@ -107,7 +112,8 @@ facility-inspection-web/
     ├── design/
     │   ├── FacilityInspection_要件定義書.md
     │   ├── FacilityInspection_基本設計書.md
-    │   └── FacilityInspection_詳細設計書.md
+    │   ├── FacilityInspection_詳細設計書.md
+    │   └── FacilityInspection_デスクトップクライアント設計書.md
     └── deployment/
         └── VPS-setup.md
 ```
@@ -138,6 +144,8 @@ facility-inspection-web/
 | ADM-211 | 担当者管理 | `/admin/operators` | Manager | OperatorManagementView |
 | ADM-212 | 操作履歴 | `/admin/audit-logs` | Manager | AuditLogView |
 | ~~ADM-213~~ | ~~バックアップ状態~~（廃止） | — | — | 管理画面に設けない（9.3） |
+
+デスクトップクライアントも同じ画面IDで全画面を持つ。対応する ViewModel とキャプチャは [デスクトップクライアント設計書](FacilityInspection_デスクトップクライアント設計書.md) 4.1 を参照。
 
 ### 4.2 画面遷移
 
@@ -449,3 +457,4 @@ CIでは外部サービス秘密情報なしでも単体・結合テストを実
 | 0.3 | 2026-11-26 | デモデータの方針（9.5）、リリースゲートのサンプル写真の確認（12） |
 | 0.4 | 2026-12-07 | VPS専用DB・HTTPS・A5M2一括登録・認証・バックアップ・動作確認を反映 |
 | 0.5 | 2026-12-08 | 公開向けに整理：フロントをVercelに確定（2.1・9章・13章）、リポジトリ構成を実態に更新（3章）、認証の設定値（5.1）、版の注記と作業記録を本文から除去 |
+| 0.6 | 2026-12-18 | デスクトップクライアントの追加：関連文書、全面移行の範囲（1章）、構成図と接続方式（2.1）、リポジトリ構成（3章）、画面一覧の注記（4.1） |

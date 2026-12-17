@@ -1,7 +1,7 @@
 # 設備点検 デスクトップクライアント（Avalonia）
 
 Web 版（Next.js）と同じ ASP.NET Core API に接続する、Windows / macOS / Linux 向けのデスクトップクライアントです。
-**バックエンドは変更していません。** ブラウザ版と同じ Cookie 認証＋CSRF トークンでそのまま動きます。
+バックエンドはブラウザ版と同じものを使用しています。
 
 | 項目 | 内容 |
 |---|---|
@@ -26,6 +26,66 @@ Web 版（`frontend/`）の 24 画面と同じ機能を持ちます。
 - `Ctrl+S`（macOS は `⌘S`）で下書き保存、`Esc` でダイアログを閉じる
 - ウィンドウを閉じるときに未保存の入力を確認し、サーバー側のセッションもログアウトする（共有端末対策）
 - ダッシュボードの件数を押すと、その一覧へ移動する
+
+### スクリーンショット
+
+本番 API（`facility-api.oybusin.com`）に接続した Windows での表示です（2026-12-17）。画像は [`docs/images/`](docs/images/) にあります。
+
+<details open>
+<summary><b>共通</b>（2枚）</summary>
+
+| | |
+|---|---|
+| <img src="docs/images/login.png" alt="ログイン" width="420"><br>ログイン | <img src="docs/images/logout-dialog.png" alt="ログアウト確認" width="420"><br>ログアウト確認 |
+
+</details>
+
+<details open>
+<summary><b>点検担当者</b>（4枚）</summary>
+
+| | |
+|---|---|
+| <img src="docs/images/member-schedule.png" alt="点検予定（月カレンダー＋点検札）" width="420"><br>点検予定（月カレンダー＋点検札） | <img src="docs/images/member-start-dialog.png" alt="点検開始の確認" width="420"><br>点検開始の確認 |
+| <img src="docs/images/member-inspection-detail.png" alt="点検入力" width="420"><br>点検入力 | <img src="docs/images/member-history.png" alt="担当点検一覧" width="420"><br>担当点検一覧 |
+
+</details>
+
+<details>
+<summary><b>保全管理者：ダッシュボード・点検</b>（6枚）</summary>
+
+| | |
+|---|---|
+| <img src="docs/images/admin-dashboard.png" alt="ダッシュボード" width="420"><br>ダッシュボード | <img src="docs/images/admin-inspections.png" alt="点検実施状況" width="420"><br>点検実施状況 |
+| <img src="docs/images/admin-inspection-detail.png" alt="点検実施詳細" width="420"><br>点検実施詳細 | <img src="docs/images/admin-not-started.png" alt="未実施一覧" width="420"><br>未実施一覧 |
+| <img src="docs/images/admin-abnormal.png" alt="異常一覧" width="420"><br>異常一覧 | <img src="docs/images/admin-abnormal-detail.png" alt="異常詳細" width="420"><br>異常詳細 |
+
+</details>
+
+<details>
+<summary><b>保全管理者：承認</b>（3枚）</summary>
+
+| | |
+|---|---|
+| <img src="docs/images/admin-approvals.png" alt="承認待ち一覧" width="420"><br>承認待ち一覧 | <img src="docs/images/admin-approval-detail.png" alt="承認・差戻し詳細" width="420"><br>承認・差戻し詳細 |
+| <img src="docs/images/admin-approve-dialog.png" alt="承認の確認" width="420"><br>承認の確認 | |
+
+</details>
+
+<details>
+<summary><b>保全管理者：予定・マスタ</b>（12枚）</summary>
+
+| | |
+|---|---|
+| <img src="docs/images/admin-schedules.png" alt="予定管理" width="420"><br>予定管理 | <img src="docs/images/admin-schedule-add.png" alt="予定の追加" width="420"><br>予定の追加 |
+| <img src="docs/images/admin-schedule-edit.png" alt="予定の変更" width="420"><br>予定の変更 | <img src="docs/images/admin-equipments.png" alt="設備台帳" width="420"><br>設備台帳 |
+| <img src="docs/images/admin-equipment-add.png" alt="設備の追加" width="420"><br>設備の追加 | <img src="docs/images/admin-equipment-edit.png" alt="設備の編集" width="420"><br>設備の編集 |
+| <img src="docs/images/admin-templates.png" alt="点検票一覧" width="420"><br>点検票一覧 | <img src="docs/images/admin-template-new.png" alt="点検票の作成" width="420"><br>点検票の作成 |
+| <img src="docs/images/admin-template-detail.png" alt="点検票の編集" width="420"><br>点検票の編集 | <img src="docs/images/admin-operators.png" alt="担当者一覧" width="420"><br>担当者一覧 |
+| <img src="docs/images/admin-operator-add.png" alt="担当者の追加" width="420"><br>担当者の追加 | <img src="docs/images/admin-audit-logs.png" alt="操作履歴" width="420"><br>操作履歴 |
+
+</details>
+
+画面と ViewModel の対応、設計の詳細は [デスクトップクライアント設計書](../docs/design/FacilityInspection_デスクトップクライアント設計書.md) を参照してください。
 
 ## 構成
 
